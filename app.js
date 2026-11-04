@@ -1,0 +1,12 @@
+'use strict';
+const {FIXTURES}=TradeData;
+const $=id=>document.getElementById(id),canvas=$('card');
+let theme='orbit',avatar=null;
+function draw(){const t=FIXTURES[$('fixture').value];PnlCard.render(canvas,t,{theme,format:$('format').value,nickname:$('nickname').value,avatar});$('dimensions').textContent=`${canvas.width} × ${canvas.height}`;$('facts').replaceChildren();for(const [a,b] of [['Пара',t.pair],['Профит',PnlCard.signed(t.profit)],['Доходность',PnlCard.percent(t)],['Ставка',PnlCard.money(t.stake)],['Итог',PnlCard.money(t.total)],['Счёт',t.account==='demo'?'TEST / DEMO':'TEST'],['Дата (UTC)',t.closedAt.replace('T',' ').replace('Z','')]]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=a;dd.textContent=b;$('facts').append(dt,dd);}}
+$('themes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;theme=b.dataset.theme;document.querySelectorAll('[data-theme]').forEach(x=>x.classList.toggle('active',x===b));draw();});
+['format','fixture','nickname'].forEach(id=>$(id).addEventListener('input',draw));
+let avatarRequest=0;
+function loadAvatar(url,temporary=false){const request=++avatarRequest;const img=new Image();img.onload=()=>{if(request===avatarRequest){const probe=document.createElement('canvas');probe.width=probe.height=1;const pc=probe.getContext('2d');try{pc.drawImage(img,0,0,1,1);pc.getImageData(0,0,1,1);avatar=img;draw();}catch{$('status').textContent='Браузер ограничил локальный avatar.png. Выберите его через поле аватара.';}}if(temporary)URL.revokeObjectURL(url);};img.onerror=()=>{if(temporary){URL.revokeObjectURL(url);$('status').textContent='Не удалось прочитать аватар. Выберите другой файл.';}};img.src=url;}
+$('avatar').addEventListener('change',()=>{const f=$('avatar').files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>10*1024*1024){$('status').textContent='Нужен PNG, JPEG или WebP до 10 МБ.';return;}loadAvatar(URL.createObjectURL(f),true);});
+$('download').addEventListener('click',()=>{try{draw();canvas.toBlob(blob=>{if(!blob){$('status').textContent='Не удалось создать PNG.';return;}const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=`TEST-${FIXTURES[$('fixture').value].account}-${theme}-${canvas.width}x${canvas.height}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);$('status').textContent='PNG подготовлен. Маркировка TEST сохранена.';},'image/png');}catch(e){$('status').textContent=e.message;}});
+draw();loadAvatar('avatar.png');

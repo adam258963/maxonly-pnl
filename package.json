@@ -1,0 +1,25 @@
+{
+  "name": "pocket-pnl-card",
+  "version": "0.7.0",
+  "private": true,
+  "description": "Closed-trade cards, local OBS overlay and desktop updates",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.cjs",
+    "desktop": "electron .",
+    "dist:win": "electron-builder --win nsis --x64 --config desktop/builder.cjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "desktop/main.cjs",
+  "productName": "MaxOnly PnL Studio",
+  "devDependencies": {
+    "electron": "45.2.2",
+    "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
+  },
+  "author": "MaxOnly"
+}
