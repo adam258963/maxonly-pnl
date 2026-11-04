@@ -25,6 +25,7 @@ async function start(){
  service.setPocketController(pocket);
  mainWindow=windowFor(origin,'МаксOnly · PnL Studio');
  updates=require('./updates.cjs').createUpdates({app,dialog,getWindow:()=>mainWindow});
+ service.setUpdateController({status:()=>updates.status(),check:()=>{showWindow();return updates.check();}});
  mainWindow.webContents.session.on('will-download',(_event,item)=>{item.setSaveDialogOptions({title:'Сохранить карточку PNG',defaultPath:path.join(app.getPath('downloads'),path.basename(item.getFilename()))});});
  mainWindow.on('close',event=>{if(!quitting){event.preventDefault();mainWindow.hide();}});
  const menu=[{label:'Студия',submenu:[{label:'Проверить обновления',click:()=>updates.check()},{type:'separator'},{label:'Подключить Pocket',click:()=>pocket.open()},{label:'Отключить Pocket',click:()=>pocket.disconnect()},{label:'Открыть панель',click:()=>{mainWindow.loadURL(origin);showWindow();}},{label:'Проверить графику OBS',click:()=>windowFor(origin+'/overlay.html?test=1','TEST · Проверка графики')},{label:'Диагностика оверлея',click:()=>windowFor(origin+'/overlay.html?debug=1','OBS · Диагностика')},{label:'Открыть папку истории',click:()=>shell.openPath(dataDir)},{type:'separator'},{label:'Выйти и остановить оверлей',click:()=>app.quit()}]},{label:'Вид',submenu:[{role:'reload',label:'Обновить панель'},{role:'resetZoom',label:'Масштаб 100%'},{role:'zoomIn',label:'Увеличить'},{role:'zoomOut',label:'Уменьшить'},{role:'toggleDevTools',label:'Диагностика приложения'}]}];

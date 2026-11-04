@@ -2,7 +2,7 @@
 const {FIXTURES}=TradeData;
 const $=id=>document.getElementById(id),canvas=$('card');
 let theme='orbit',avatar=null;
-function draw(){const t=FIXTURES[$('fixture').value];PnlCard.render(canvas,t,{theme,format:$('format').value,nickname:$('nickname').value,avatar});$('dimensions').textContent=`${canvas.width} × ${canvas.height}`;$('facts').replaceChildren();for(const [a,b] of [['Пара',t.pair],['Профит',PnlCard.signed(t.profit)],['Доходность',PnlCard.percent(t)],['Ставка',PnlCard.money(t.stake)],['Итог',PnlCard.money(t.total)],['Счёт',t.account==='demo'?'TEST / DEMO':'TEST'],['Дата (UTC)',t.closedAt.replace('T',' ').replace('Z','')]]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=a;dd.textContent=b;$('facts').append(dt,dd);}}
+function draw(){const t=FIXTURES[$('fixture').value];PnlCard.render(canvas,t,{theme,format:$('format').value,nickname:$('nickname').value,avatar});$('dimensions').textContent=`${canvas.width} × ${canvas.height}`;$('facts').replaceChildren();for(const [a,b] of [['Пара',t.pair],['Профит',PnlCard.signed(t.profit)],['Доходность',PnlCard.percent(t)],['Сумма сделки',PnlCard.money(t.stake)],['Итог',PnlCard.money(t.total)],['Счёт',t.account==='demo'?'TEST / DEMO':'TEST'],['Дата (UTC)',t.closedAt.replace('T',' ').replace('Z','')]]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=a;dd.textContent=b;$('facts').append(dt,dd);}}
 $('themes').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;theme=b.dataset.theme;document.querySelectorAll('[data-theme]').forEach(x=>x.classList.toggle('active',x===b));draw();});
 ['format','fixture','nickname'].forEach(id=>$(id).addEventListener('input',draw));
 let avatarRequest=0;

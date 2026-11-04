@@ -24,14 +24,14 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
   state={version:1,settings:settingsFor(disk.settings,disk.settings),trades};
  }
  function commit(next){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(next,null,2),{mode:0o600});fs.renameSync(tmp,file);state=next;}
- let pocket=null;
+ let pocket=null,updates=null;
  const clients=new Set(),events=[];let sequence=0;const instance=randomBytes(8).toString('hex');
  function emit(trade){const event={id:`${instance}:${++sequence}`,trade,settings:{...state.settings}};events.push(event);if(events.length>500)events.shift();const wire=`id: ${event.id}\nevent: trade\ndata: ${JSON.stringify(event)}\n\n`;for(const res of clients){if(!res.write(wire)){res.end();clients.delete(res);}}return event;}
  const heartbeat=setInterval(()=>{for(const res of clients)res.write(': heartbeat\n\n');},15000);heartbeat.unref();
  function json(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));}
  async function body(req,limit=16384){const chunks=[];let size=0;for await(const b of req){size+=b.length;if(size>limit)throw new ApiError(413,'Слишком большой запрос.');chunks.push(b);}return Buffer.concat(chunks);}
  async function jsonBody(req){if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))throw new ApiError(415,'Нужен Content-Type: application/json');try{return JSON.parse((await body(req)).toString('utf8'));}catch(e){if(e instanceof ApiError)throw e;throw new ApiError(400,'Некорректный JSON.');}}
- const assets={'/stats.js':'stats.js','/overlay-diagnostic.js':'overlay-diagnostic.js','/':'panel.html','/panel.html':'panel.html','/panel.js':'panel.js','/panel.css':'panel.css','/overlay.html':'overlay.html','/overlay.js':'overlay.js','/overlay.css':'overlay.css','/overlay-queue.js':'overlay-queue.js','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/card.js':'card.js','/trade.js':'trade.js'};
+ const assets={'/updates-ui.js':'updates-ui.js','/stats.js':'stats.js','/overlay-diagnostic.js':'overlay-diagnostic.js','/':'panel.html','/panel.html':'panel.html','/panel.js':'panel.js','/panel.css':'panel.css','/overlay.html':'overlay.html','/overlay.js':'overlay.js','/overlay.css':'overlay.css','/overlay-queue.js':'overlay-queue.js','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/card.js':'card.js','/trade.js':'trade.js'};
  async function handler(req,res){try{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if(req.headers.host!==`127.0.0.1:${port}`)throw new ApiError(403,'Открывайте сервер через '+origin);
@@ -39,7 +39,8 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
   if(req.headers['sec-fetch-site']==='cross-site')throw new ApiError(403,'Чужой сайт запрещён.');
   const url=new URL(req.url,origin),route=url.pathname;
   if(req.method==='GET'&&route==='/api/session')return json(res,200,{token,origin,stage:2});
-  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.7.2',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
+  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.7.3',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
+  if(req.method==='GET'&&route==='/api/updates')return json(res,200,updates?.status()||{enabled:false,version:require('./package.json').version,busy:false,phase:'disabled',message:'Обновления доступны в установленном Windows-приложении. Открой его через меню «Пуск».'});
   if(req.method==='GET'&&route==='/api/state')return json(res,200,{settings:state.settings,trades:state.trades});
   if(req.method==='GET'&&route==='/events'){
    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive'});res.write('retry: 1500\n\n');
@@ -48,6 +49,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
   }
   if(req.method==='POST'){
    if(req.headers['x-pnl-token']!==token)throw new ApiError(403,'Нет локального ключа. Обновите панель после перезапуска сервера.');
+   if(route==='/updates/check'){if(!updates)throw new ApiError(409,'Открой установленное Windows-приложение.');await jsonBody(req);Promise.resolve(updates.check()).catch(()=>{});return json(res,202,updates.status());}
    if(route==='/pocket/open'){if(!pocket)throw new ApiError(409,'Запусти Windows-приложение.');await pocket.open();return json(res,200,pocket.status());}
    if(route==='/pocket/history'){if(!pocket)throw new ApiError(409,'Запусти приложение.');try{return json(res,200,await pocket.history(await jsonBody(req)));}catch(e){throw new ApiError(400,e.message);}}
    if(route==='/pocket/read-history'){if(!pocket)throw new ApiError(409,'Запусти приложение.');try{return json(res,200,await pocket.readHistory());}catch(e){throw new ApiError(400,e.message);}}
@@ -96,7 +98,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
   if(added){commit({...state,trades:[...staged.values()]});for(const client of clients)client.write('event: history\ndata: {}\n\n');}
   return added;
  }
- return {server,handler,close,origin,ingestPocket,ingestHistory,setPocketController(controller){pocket=controller;}};
+ return {server,handler,close,origin,ingestPocket,ingestHistory,setPocketController(controller){pocket=controller;},setUpdateController(controller){updates=controller;}};
 }
 if(require.main===module){try{const app=createApp({port:Number(process.env.PORT||3210)});app.server.on('error',e=>{console.error('Не удалось запустить сервер:',e.message);process.exitCode=1;app.close();});app.server.listen(Number(process.env.PORT||3210),'127.0.0.1',()=>console.log(`Панель: ${app.origin}\nOBS: ${app.origin}/overlay.html\nРежим TEST. Для остановки нажмите Ctrl+C.`));process.on('SIGINT',()=>app.close());process.on('SIGTERM',()=>app.close());}catch(e){console.error(e.message);process.exitCode=1;}}
 module.exports={createApp};

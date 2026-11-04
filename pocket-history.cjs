@@ -37,7 +37,7 @@ function amount(text){
 }
 function normalizeHistory(fields,account){
  const stake=amount(fields['Размер сделки']),total=amount(fields['Прибыль']);
- if(stake.currency!==total.currency)throw Error('Валюты ставки и выплаты отличаются.');
+ if(stake.currency!==total.currency)throw Error('Валюты суммы сделки и выплаты отличаются.');
  return validateTrade({id:'POH-'+account+'-'+fields['Сделка'],source:'POCKET_HISTORY',account,status:'closed',currency:stake.currency,
  pair:fields['Актив'],stake:stake.value,total:total.value,profit:total.value-stake.value,
  openedAt:fields['Время открытия'],closedAt:fields['Время закрытия'],expiration:fields['Экспирация'],openPrice:fields['Цена открытия'],closePrice:fields['Цена закрытия']});

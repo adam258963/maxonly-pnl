@@ -2,7 +2,7 @@
 
 Publisher: adam258963/maxonly-pnl. NSIS per-user installer and electron-updater 6.8.11.
 
-Startup check after 10 seconds. Studio → Проверить обновления performs a manual check. Download and restart are separate confirmations; no install on quit, no prereleases, no downgrades. A missing app-update.yml disables updates, as in the previous portable build.
+Startup check after 10 seconds, then every 4 hours. A visible update bar on both studio pages shows version, availability and download progress. The token-protected POST /updates/check triggers the same native confirmation flow; it cannot change the publisher or accept a path/URL. Studio → Проверить обновления performs a manual check. Download and restart are separate confirmations; no install on quit, no prereleases, no downgrades. A missing app-update.yml disables updates, as in the previous portable build.
 
 Push a new package version and lockfile to main. The Windows workflow runs tests, builds the installer with SHA-512 metadata into a draft GitHub release, smoke-tests the packaged application, then publishes the release. Never reuse an already-published version number. No userData is included in releases. The application name remains unchanged to preserve its existing userData directory.
 

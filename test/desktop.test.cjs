@@ -6,7 +6,7 @@ async function launch({occupied=false,second=false}={}){
  class Tray extends EventEmitter{setToolTip(){}setContextMenu(){}}
  const server=new EventEmitter();server.listen=(_port,host,cb)=>{assert.equal(host,'127.0.0.1');if(occupied)server.emit('error',Object.assign(Error('busy'),{code:'EADDRINUSE'}));else cb();};
  const electron={app,BrowserWindow:Window,Tray,Menu:{buildFromTemplate:v=>v,setApplicationMenu(){}},nativeImage:{createFromPath(){}},dialog:{showErrorBox:(...v)=>errors.push(v)},shell:{openPath(){}}};
- vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../desktop/main.cjs'),'utf8'),{require:n=>n==='./updates.cjs'?{createUpdates:()=>({check(){},dispose(){}})}:n==='./pocket.cjs'?{createPocket:()=>({disconnect(){}})}:n==='electron'?electron:n==='../server.js'?{createApp:o=>{options=o;return {server,setPocketController(){},close(){stopped++;}};}}:require(n),__dirname:path.join(__dirname,'../desktop'),URL});
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../desktop/main.cjs'),'utf8'),{require:n=>n==='./updates.cjs'?{createUpdates:()=>({check(){},dispose(){}})}:n==='./pocket.cjs'?{createPocket:()=>({disconnect(){}})}:n==='electron'?electron:n==='../server.js'?{createApp:o=>{options=o;return {server,setPocketController(){},setUpdateController(c){assert.equal(typeof c.check,"function");},close(){stopped++;}};}}:require(n),__dirname:path.join(__dirname,'../desktop'),URL});
  await new Promise(r=>setImmediate(r));return {app,windows,errors,get stopped(){return stopped;},get quit(){return quit;},options};
 }
 test('desktop starts server before panel; hides to tray; stops server on quit; blocks external navigation',async()=>{

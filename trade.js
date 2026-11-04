@@ -26,7 +26,8 @@ function validateManual(t){
  if(!['USD','RUB'].includes(t.currency))throw Error('Выбери валюту.');
  if(![t.stake,t.total,t.profit].every(Number.isSafeInteger)||t.stake<=0||t.total<0||t.total-t.stake!==t.profit)throw Error('Некорректные суммы.');
  if(typeof t.closedAt!=='string'||!Number.isFinite(Date.parse(t.closedAt))||new Date(t.closedAt).toISOString()!==t.closedAt)throw Error('Некорректная дата.');
- return Object.fromEntries(['id','pair','stake','total','profit','closedAt','account','status','source','currency'].map(k=>[k,t[k]]));
+ if(t.expiration!==undefined&&(typeof t.expiration!=='string'||! /^[SMHD][1-9]\d{0,5}$/.test(t.expiration)))throw Error('Укажи время экспирации.');
+ return Object.fromEntries(['id','pair','stake','total','profit','closedAt','account','status','source','currency',...(t.expiration===undefined?[]:['expiration'])].map(k=>[k,t[k]]));
 }
 function validatePocket(t){
  t={...t,currency:t.currency||'USD'};if(!['USD','RUB'].includes(t.currency))throw Error('Неизвестная валюта API.');

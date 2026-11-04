@@ -8,7 +8,7 @@ const fs=require('node:fs'),path=require('node:path');
  const config=fs.readFileSync(path.join(root,'resources/app-update.yml'),'utf8');
  const [owner,repo]=process.env.PNL_RELEASE_REPOSITORY.split('/');
  if(!config.includes('owner: '+owner)||!config.includes('repo: '+repo))throw Error('Incorrect update publisher');
- const child=spawn(path.join(root,'MaxOnly-PnL.exe'),[],{stdio:'ignore'});
+ const child=spawn(path.join(root,'MaxOnly-PnL.exe'),['--remote-debugging-port=9223'],{stdio:'ignore'});
  let childError;child.on('error',e=>childError=e);
  try{
   let ok=false;
@@ -18,7 +18,7 @@ const fs=require('node:fs'),path=require('node:path');
    try{
     const h=await(await fetch('http://127.0.0.1:3210/api/health',{signal:AbortSignal.timeout(1000)})).json();
     if(h.version!==require('../package.json').version)throw Error('Wrong app version');
-    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js']){
+    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js']){
      const r=await fetch('http://127.0.0.1:3210'+page);if(!r.ok)throw Error('Missing '+page);
     }
     ok=true;break;
@@ -26,6 +26,39 @@ const fs=require('node:fs'),path=require('node:path');
    await new Promise(r=>setTimeout(r,500));
   }
   if(!ok)throw Error('Packaged app did not serve its panel');
+  const updateState=await(await fetch('http://127.0.0.1:3210/api/updates')).json();
+  if(!updateState.enabled||updateState.version!==require('../package.json').version)throw Error('Packaged update controller unavailable');
+  const targets=await(await fetch('http://127.0.0.1:9223/json/list')).json();
+  const target=targets.find(t=>t.type==='page'&&t.url.startsWith('http://127.0.0.1:3210'));
+  if(!target)throw Error('Studio browser target missing');
+  const ws=new WebSocket(target.webSocketDebuggerUrl);await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
+  let rpcId=0;
+  function evaluate(expression){return new Promise((resolve,reject)=>{const id=++rpcId,timer=setTimeout(()=>{ws.removeEventListener('message',receive);reject(Error('UI evaluation timeout'));},10000);
+   function receive(event){const msg=JSON.parse(event.data);if(msg.id!==id)return;clearTimeout(timer);ws.removeEventListener('message',receive);if(msg.error||msg.result.exceptionDetails)reject(Error(JSON.stringify(msg.error||msg.result.exceptionDetails)));else resolve(msg.result.result.value);}
+   ws.addEventListener('message',receive);ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));});}
+  try{
+   const ui=await evaluate(`(async()=>{
+    const wait=ms=>new Promise(r=>setTimeout(r,ms));
+    for(let n=0;n<40&&document.getElementById('connection')?.textContent!=='СЕРВЕР ПОДКЛЮЧЁН';n++)await wait(100);
+    const button=document.getElementById('check-updates');
+    if(!button||!button.getClientRects().length)throw Error('Visible updater button missing');
+    document.getElementById('manual-account').value='test';
+    document.getElementById('manual-pair').value='EUR/USD OTC';
+    document.getElementById('manual-stake').value='100';
+    document.getElementById('manual-total').value='192';
+    document.getElementById('manual-expiration').value='3';
+    document.getElementById('manual-expiration-unit').value='S';
+    document.getElementById('manual-form').requestSubmit();
+    for(let n=0;n<40&&!document.getElementById('selected-label').textContent.includes('EUR/USD');n++)await wait(100);
+    const canvas=document.getElementById('card');
+    if(canvas.hidden)throw Error('Manual TEST card not rendered: '+document.getElementById('status').textContent);
+    const rows=document.querySelectorAll('#trades tr');if(rows.length!==1)throw Error('Manual history entry missing');
+    return {png:canvas.toDataURL('image/png'),width:canvas.width,height:canvas.height,version:document.getElementById('app-version').textContent};
+   })()`);
+   if(ui.width!==1200||ui.height!==630||!ui.version.includes(require('../package.json').version))throw Error('Wrong UI version or card size');
+   fs.writeFileSync(path.join('dist','manual-smoke.png'),Buffer.from(ui.png.split(',')[1],'base64'));
+   console.log('Windows renderer: visible update button, manual TEST form, expiration, saved history and PNG verified.');
+  }finally{ws.close();}
   const {token}=await(await fetch('http://127.0.0.1:3210/api/session')).json();
   const open=fetch('http://127.0.0.1:3210/pocket/open',{method:'POST',headers:{'Content-Type':'application/json','X-Pnl-Token':token},body:'{}'}).catch(()=>null);
   let pocketReady=false,last;

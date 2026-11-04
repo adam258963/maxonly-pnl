@@ -2,7 +2,7 @@
 (function(){
  var enabled=/(?:\?|&)(?:test|debug)=1(?:&|$)/.test(location.search),el=document.getElementById('diagnostic');
  var status='Загружаю оверлей…',problem='';
- function paint(){if(!enabled)return;el.hidden=false;el.className=problem?'error':'';el.textContent='v0.7.2 · '+status+(problem?' | '+problem:'');}
+ function paint(){if(!enabled)return;el.hidden=false;el.className=problem?'error':'';el.textContent='v0.7.3 · '+status+(problem?' | '+problem:'');}
  window.PnlDiagnostic={status:function(message){status=message;paint();},error:function(message){problem='ОШИБКА: '+message;paint();}};
  window.addEventListener('error',function(e){
   var target=e.target;

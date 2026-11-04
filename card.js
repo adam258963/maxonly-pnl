@@ -21,13 +21,14 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;canvas.width=w;canva
  if(t.account==='demo'){box(w-p-420,p,230,54,10,'#efce77');text('DEMO',w-p-397,p+37,30,'#241b08',800);}
  const top=v?640:155;text('ЗАКРЫТАЯ СДЕЛКА · '+(t.currency||'USD'),p,top,13,'#9bb2a4',600);text(t.pair,p,top+55,v?55:44,'#f0f8f1',700,w-2*p);
  const py=top+80,pw=v?w-2*p:610,ph=v?245:120;box(p,py,pw,ph,18,t.total>0?'#b0fa69':'#bed0c5');text('ПРОФИТ',p+25,py+27,13,'#304423',700);
- text(money(t.total,t.currency),p+22,py+(v?139:84),v?92:65,'#102308',800,pw-45);text('ВКЛЮЧАЯ СТАВКУ',p+25,py+(v?210:107),v?20:11,'#29421d',600);
+ text(money(t.total,t.currency),p+22,py+(v?139:84),v?92:65,'#102308',800,pw-45);text('ВКЛЮЧАЯ СУММУ СДЕЛКИ',p+25,py+(v?210:107),v?20:11,'#29421d',600);
  const sy=v?1040:405;line([[p,sy-22],[w-p,sy-22]],'#b7e3bb30');
  function field(label,value,x,y,max){text(label,x,y, v?19:11,'#97ac9e',600);text(value,x,y+(v?45:30),v?34:21,'#e7f2e8',500,max);}
  const gap=v?150:65,col=v?480:555;
- field('СТАВКА',money(t.stake,t.currency),p,sy,col-30);
+ field('СУММА СДЕЛКИ',money(t.stake,t.currency),p,sy,col-30);
+ const expiry=t.expiration&&/^([SMHD])(\d+)$/.exec(t.expiration);
+ field('ЭКСПИРАЦИЯ',expiry?expiry[2]+' '+({S:'сек.',M:'мин.',H:'ч.',D:'дн.'}[expiry[1]]):'—',p+col,sy,col-30);
  if(t.source!=='MANUAL'){
- field('ЭКСПИРАЦИЯ',t.expiration||'—',p+col,sy,col-30);
  field(t.source==='POCKET_HISTORY'?'ОТКРЫТИЕ · POCKET':'ОТКРЫТИЕ · UTC',t.openedAt?t.openedAt.replace('T','  ').replace('Z',''):'—',p,sy+gap,col-30);
  field(t.source==='POCKET_HISTORY'?'ЗАКРЫТИЕ · POCKET':'ЗАКРЫТИЕ · UTC',t.closedAt.replace('T','  ').replace('Z',''),p+col,sy+gap,col-30);
  const pricesY=v?sy+gap*2:sy+gap+61;

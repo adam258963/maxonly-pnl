@@ -27,3 +27,12 @@ test('simultaneous checks only request one release and closing suppresses prompt
  const h=harness();let resolve;h.updater.checkForUpdates=()=>new Promise(r=>resolve=r);
  const pending=h.controller.check();await h.controller.check();assert.equal(h.messages.length,1);h.controller.dispose();resolve({isUpdateAvailable:true,updateInfo:{version:'99.0.0'}});await pending;assert.equal(h.downloads,0);assert.equal(h.messages.length,1);
 });
+test('update status reports version, checking, progress, ready and failures',async()=>{
+ const h=harness([0,1]);let resolve;
+ h.updater.checkForUpdates=()=>new Promise(r=>resolve=r);
+ const pending=h.controller.check();assert.equal(h.controller.status().phase,'checking');assert.equal(h.controller.status().busy,true);
+ h.updater.downloadUpdate=async()=>{h.updater.emit('download-progress',{percent:42.3});assert.match(h.controller.status().message,/42%/);h.updater.emit('update-downloaded');};
+ resolve({isUpdateAvailable:true,updateInfo:{version:'99.0.0'}});await pending;
+ assert.equal(h.controller.status().phase,'ready');assert.equal(h.controller.status().busy,false);assert.equal(h.controller.status().enabled,true);assert.match(h.controller.status().version,/^\d+\.\d+\.\d+$/);h.controller.dispose();
+ const bad=harness();bad.updater.checkForUpdates=async()=>{throw Error('network');};await bad.controller.check(false);assert.equal(bad.controller.status().phase,'error');assert.equal(bad.messages.length,0);bad.controller.dispose();
+});
