@@ -49,7 +49,7 @@ function createPocket({BrowserWindow,service,dialog}){
   target.on('closed',()=>{clearTimeout(timer);clearTimeout(probe);});
   target.webContents.session.setPermissionRequestHandler((_wc,_p,cb)=>cb(false));
   target.webContents.setWindowOpenHandler(({url})=>{if(allowed(url))navigate(url);return {action:'deny'};});
-  for(const name of ['will-navigate','will-redirect'])target.webContents.on(name,(event,legacyURL)=>{const url=event.url||legacyURL;if(failed&&url===home){event.preventDefault();void navigate(home);return;}if(!allowed(url)){event.preventDefault();fail('Переход за пределы официального сайта остановлен.');}});
+  for(const name of ['will-navigate','will-redirect'])target.webContents.on(name,(event,legacyURL,_same,legacyMain)=>{if((event.isMainFrame??legacyMain)===false)return;const url=event.url||legacyURL;if(failed&&url===home){event.preventDefault();void navigate(home);return;}if(!allowed(url)){event.preventDefault();let destination='неизвестный адрес';try{destination=new URL(url).origin;}catch{}fail('Переход за пределы официального сайта остановлен: '+destination+'.');}});
   const frames=new PocketFrames((trade,live)=>{
    if(service.ingestPocket(trade,{live}))state.received++;state.lastReceived=new Date().toISOString();state.error=null;state.message='Закрытые сделки получены. История содержит только переданные сайтом сделки.';
   },message=>{state.rejected++;state.error=message;});

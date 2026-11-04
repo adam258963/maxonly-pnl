@@ -44,11 +44,15 @@ test('stalled observer cannot block navigation; current redirect API and visible
  }
  const p=require('../desktop/pocket.cjs').createPocket({BrowserWindow:Window,service:{}});
  await p.open();assert.equal(w.urls[0],'https://pocketoption.com/ru/login/');
- let blocked=false;w.webContents.emit('will-redirect',{url:'https://pocketoption.com/ru/login/',preventDefault(){blocked=true;}});assert.equal(blocked,false);
+ let blocked=false;
+ w.webContents.emit('will-redirect',{url:'https://embedded.invalid/widget',isMainFrame:false,preventDefault(){blocked=true;}});assert.equal(blocked,false);assert.equal(p.status().error,null);
+ w.webContents.emit('will-redirect',{},'https://embedded.invalid/widget',false,false);assert.equal(p.status().error,null);
+ w.webContents.emit('will-redirect',{url:'https://pocketoption.com/ru/login/',preventDefault(){blocked=true;}});assert.equal(blocked,false);
  w.webContents.emit('did-fail-load',{},-105,'ERR_NAME_NOT_RESOLVED','https://pocketoption.com/',true);
  assert.match(decodeURIComponent(w.urls.at(-1)),/ERR_NAME_NOT_RESOLVED/);assert.match(decodeURIComponent(w.urls.at(-1)),/Повторить загрузку/);
  w.webContents.emit('will-navigate',{url:'https://pocketoption.com/ru/login/',preventDefault(){blocked=true;}});
  assert.equal(w.urls.at(-1),'https://pocketoption.com/ru/login/');
+ blocked=false;w.webContents.emit('will-redirect',{url:'https://external.invalid/secret?token=private',isMainFrame:true,preventDefault(){blocked=true;}});assert(blocked);assert.match(p.status().error,/https:\/\/external.invalid/);assert(!p.status().error.includes('secret'));
  p.disconnect();
 });
 test('desktop Chromium compatibility and blank-document detection do not claim login success',async()=>{
