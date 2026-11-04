@@ -26,6 +26,16 @@ const fs=require('node:fs'),path=require('node:path');
    await new Promise(r=>setTimeout(r,500));
   }
   if(!ok)throw Error('Packaged app did not serve its panel');
-  console.log('Windows packaged app and update publisher verified. No live Pocket login tested.');
+  const {token}=await(await fetch('http://127.0.0.1:3210/api/session')).json();
+  const open=fetch('http://127.0.0.1:3210/pocket/open',{method:'POST',headers:{'Content-Type':'application/json','X-Pnl-Token':token},body:'{}'}).catch(()=>null);
+  let pocketReady=false,last;
+  for(let n=0;n<70;n++){
+   const h=await(await fetch('http://127.0.0.1:3210/api/health')).json();last=h.pocket;
+   if(last?.pageReady){pocketReady=true;break;}
+   await new Promise(r=>setTimeout(r,500));
+  }
+  if(!pocketReady)throw Error('Pocket login page not visible: '+(last?.error||last?.message||'unknown'));
+  await open;
+  console.log('Windows app, publisher and visible public Pocket login page verified. No account login or trade access tested.');
  }finally{if(child.pid)try{execFileSync('taskkill',['/PID',String(child.pid),'/T','/F'],{stdio:'ignore'});}catch{}}
 })().catch(e=>{console.error(e.message);process.exitCode=1;});

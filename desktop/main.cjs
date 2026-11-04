@@ -21,7 +21,7 @@ async function start(){
  service=createApp({port:PORT,dataDir});
  await new Promise((resolve,reject)=>{service.server.once('error',reject);service.server.listen(PORT,'127.0.0.1',resolve);});
  service.server.on('error',e=>dialog.showErrorBox('Ошибка локального сервера',e.message));
- pocket=require('./pocket.cjs').createPocket({BrowserWindow,service});
+ pocket=require('./pocket.cjs').createPocket({BrowserWindow,service,dialog});
  service.setPocketController(pocket);
  mainWindow=windowFor(origin,'МаксOnly · PnL Studio');
  updates=require('./updates.cjs').createUpdates({app,dialog,getWindow:()=>mainWindow});

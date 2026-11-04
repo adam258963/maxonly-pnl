@@ -43,11 +43,24 @@ test('stalled observer cannot block navigation; current redirect API and visible
   async loadURL(url){this.urls.push(url);}isDestroyed(){return !!this.dead;}destroy(){this.dead=true;this.emit('closed');}show(){}focus(){}
  }
  const p=require('../desktop/pocket.cjs').createPocket({BrowserWindow:Window,service:{}});
- await p.open();assert.equal(w.urls[0],'https://pocketoption.com/ru/cabinet/');
+ await p.open();assert.equal(w.urls[0],'https://pocketoption.com/ru/login/');
  let blocked=false;w.webContents.emit('will-redirect',{url:'https://pocketoption.com/ru/login/',preventDefault(){blocked=true;}});assert.equal(blocked,false);
  w.webContents.emit('did-fail-load',{},-105,'ERR_NAME_NOT_RESOLVED','https://pocketoption.com/',true);
  assert.match(decodeURIComponent(w.urls.at(-1)),/ERR_NAME_NOT_RESOLVED/);assert.match(decodeURIComponent(w.urls.at(-1)),/Повторить загрузку/);
- w.webContents.emit('will-navigate',{url:'https://pocketoption.com/ru/cabinet/',preventDefault(){blocked=true;}});
- assert.equal(w.urls.at(-1),'https://pocketoption.com/ru/cabinet/');
+ w.webContents.emit('will-navigate',{url:'https://pocketoption.com/ru/login/',preventDefault(){blocked=true;}});
+ assert.equal(w.urls.at(-1),'https://pocketoption.com/ru/login/');
+ p.disconnect();
+});
+test('desktop Chromium compatibility and blank-document detection do not claim login success',async()=>{
+ const {EventEmitter}=require('node:events');let w;const dialogs=[];
+ class Window extends EventEmitter{
+  constructor(){super();w=this;this.webContents=new EventEmitter();this.webContents.session={setPermissionRequestHandler(){},clearStorageData:async()=>{}};this.webContents.setWindowOpenHandler=()=>{};this.webContents.debugger=new EventEmitter();this.webContents.debugger.attach=()=>{};this.webContents.debugger.sendCommand=async()=>{};this.webContents.getUserAgent=()=> 'Mozilla/5.0 Chrome/156.0.0.0 Electron/45.2.2 pocket-pnl-card/0.7.1';this.webContents.setUserAgent=u=>this.ua=u;this.webContents.getURL=()=>this.url;this.webContents.executeJavaScriptInIsolatedWorld=async()=>this.visible;}
+  async loadURL(url){this.url=url;}isDestroyed(){return !!this.dead;}destroy(){this.dead=true;this.emit('closed');}show(){}focus(){}
+ }
+ const p=require('../desktop/pocket.cjs').createPocket({BrowserWindow:Window,service:{},dialog:{showMessageBox:async(_w,o)=>dialogs.push(o)}});
+ await p.open();assert(!w.ua.includes('Electron'));assert(w.ua.includes('Chrome/156.0.0.0'));assert.equal(w.url,'https://pocketoption.com/ru/login/');
+ w.visible=false;w.webContents.emit('did-finish-load');await new Promise(r=>setImmediate(r));assert.equal(p.status().pageReady,false);
+ w.visible=true;w.webContents.emit('did-finish-load');await new Promise(r=>setImmediate(r));assert.equal(p.status().pageReady,true);
+ w.webContents.emit('did-fail-load',{},-105,'ERR_NAME_NOT_RESOLVED',w.url,true);assert.equal(p.status().pageReady,false);assert.equal(dialogs.length,1);assert.match(dialogs[0].message,/ERR_NAME_NOT_RESOLVED/);
  p.disconnect();
 });
