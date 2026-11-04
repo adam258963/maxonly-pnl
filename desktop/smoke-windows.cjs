@@ -37,6 +37,12 @@ const fs=require('node:fs'),path=require('node:path');
    function receive(event){const msg=JSON.parse(event.data);if(msg.id!==id)return;clearTimeout(timer);ws.removeEventListener('message',receive);if(msg.error||msg.result.exceptionDetails)reject(Error(JSON.stringify(msg.error||msg.result.exceptionDetails)));else resolve(msg.result.result.value);}
    ws.addEventListener('message',receive);ws.send(JSON.stringify({id,method:'Runtime.evaluate',params:{expression,awaitPromise:true,returnByValue:true}}));});}
   try{
+   let loaded=false;
+   for(let n=0;n<40;n++){
+    try{loaded=await evaluate("Boolean(document.readyState==='complete'&&document.getElementById('connection')?.textContent==='СЕРВЕР ПОДКЛЮЧЁН')");}catch{}
+    if(loaded)break;await new Promise(r=>setTimeout(r,250));
+   }
+   if(!loaded)throw Error('Studio renderer did not finish loading');
    const ui=await evaluate(`(async()=>{
     const wait=ms=>new Promise(r=>setTimeout(r,ms));
     for(let n=0;n<40&&document.getElementById('connection')?.textContent!=='СЕРВЕР ПОДКЛЮЧЁН';n++)await wait(100);
