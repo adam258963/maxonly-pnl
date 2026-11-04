@@ -8,6 +8,7 @@ const FIXTURES = Object.freeze({
 });
 function validateTrade(t){
  if(!t || typeof t!=='object' || Array.isArray(t)) throw Error('Ожидается объект сделки.');
+ if(t.source==='MANUAL')return validateManual(t);
  if(t.source==='POCKET_HISTORY')return validateHistory(t);
  if(t.source==='POCKET')return validatePocket(t);
  if(t.source!=='TEST') throw Error('Этап 2 принимает только TEST. Адаптер платформы ещё не подключён.');
@@ -18,6 +19,14 @@ function validateTrade(t){
  if(![t.stake,t.total,t.profit].every(Number.isSafeInteger)||t.stake<=0||t.total<0||t.total-t.stake!==t.profit) throw Error('Некорректные суммы в центах.');
  if(!Object.values(FIXTURES).some(f=>['pair','stake','total','profit','account'].every(k=>f[k]===t[k]))) throw Error('Разрешены только фиксированные TEST-сценарии.');
  return Object.fromEntries(['id','pair','stake','total','profit','closedAt','account','status','source'].map(k=>[k,t[k]]));
+}
+function validateManual(t){
+ if(t.status!=='closed'||!['real','demo','test'].includes(t.account)||typeof t.id!=='string'||!/^MANUAL-[a-f0-9-]{36}$/i.test(t.id))throw Error('Некорректная ручная запись.');
+ if(typeof t.pair!=='string'||! /^[A-Za-z0-9_./ -]{1,48}$/.test(t.pair))throw Error('Укажи валютную пару.');
+ if(!['USD','RUB'].includes(t.currency))throw Error('Выбери валюту.');
+ if(![t.stake,t.total,t.profit].every(Number.isSafeInteger)||t.stake<=0||t.total<0||t.total-t.stake!==t.profit)throw Error('Некорректные суммы.');
+ if(typeof t.closedAt!=='string'||!Number.isFinite(Date.parse(t.closedAt))||new Date(t.closedAt).toISOString()!==t.closedAt)throw Error('Некорректная дата.');
+ return Object.fromEntries(['id','pair','stake','total','profit','closedAt','account','status','source','currency'].map(k=>[k,t[k]]));
 }
 function validatePocket(t){
  t={...t,currency:t.currency||'USD'};if(!['USD','RUB'].includes(t.currency))throw Error('Неизвестная валюта API.');

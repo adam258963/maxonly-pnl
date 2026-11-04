@@ -39,7 +39,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
   if(req.headers['sec-fetch-site']==='cross-site')throw new ApiError(403,'Чужой сайт запрещён.');
   const url=new URL(req.url,origin),route=url.pathname;
   if(req.method==='GET'&&route==='/api/session')return json(res,200,{token,origin,stage:2});
-  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.7.1',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
+  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.7.2',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
   if(req.method==='GET'&&route==='/api/state')return json(res,200,{settings:state.settings,trades:state.trades});
   if(req.method==='GET'&&route==='/events'){
    res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache, no-transform','Connection':'keep-alive'});res.write('retry: 1500\n\n');
@@ -52,8 +52,8 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
    if(route==='/pocket/history'){if(!pocket)throw new ApiError(409,'Запусти приложение.');try{return json(res,200,await pocket.history(await jsonBody(req)));}catch(e){throw new ApiError(400,e.message);}}
    if(route==='/pocket/read-history'){if(!pocket)throw new ApiError(409,'Запусти приложение.');try{return json(res,200,await pocket.readHistory());}catch(e){throw new ApiError(400,e.message);}}
    if(route==='/pocket/disconnect'){pocket?.disconnect();return json(res,200,{disconnected:true});}
-   if(route==='/trade'){
-    let trade;try{const input=await jsonBody(req);if(input?.source!=='TEST')throw new ApiError(400,'Реальные сделки принимаются только из окна Pocket.');trade=validateTrade(input);}catch(e){throw e instanceof ApiError?e:new ApiError(400,e.message);}
+   if(route==='/trade'||route==='/manual-trade'){
+    let trade;try{const input=await jsonBody(req);if(input?.source!==(route==='/manual-trade'?'MANUAL':'TEST'))throw new ApiError(400,'Реальные сделки принимаются только из окна Pocket.');trade=validateTrade(input);}catch(e){throw e instanceof ApiError?e:new ApiError(400,e.message);}
     const old=state.trades.find(t=>t.id===trade.id);if(old){if(JSON.stringify(old)!==JSON.stringify(trade))throw new ApiError(409,'Этот ID уже принадлежит другой сделке.');return json(res,200,{duplicate:true,trade:old});}
     if(state.trades.length>=5000)throw new ApiError(409,'Достигнут лимит 5000 сделок. Сделайте резервную копию истории.');
     commit({...state,trades:[...state.trades,trade]});if(state.settings.autoShow)emit(trade);for(const client of clients)client.write('event: history\ndata: {}\n\n');return json(res,201,{duplicate:false,trade});

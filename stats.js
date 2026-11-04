@@ -14,7 +14,7 @@
   const {start,end}=range(day,period),first=localDay(start),last=localDay(end);
   return trades.filter(t=>{
    const test=account==='test'||account==='test-demo';
-   const correct=test?t.source==='TEST'&&t.account===(account==='test-demo'?'demo':'test'):t.account===account&&t.source===(source==='history'?'POCKET_HISTORY':'POCKET');
+   const correct=source==='manual'?t.source==='MANUAL'&&t.account===(account==='test-demo'?'demo':account):test?t.source==='TEST'&&t.account===(account==='test-demo'?'demo':'test'):t.account===account&&t.source===(source==='history'?'POCKET_HISTORY':'POCKET');
    if(!correct||t.status!=='closed'||currency&&(t.currency||'USD')!==currency)return false;
    if(t.source==='POCKET_HISTORY')return t.closedAt.slice(0,10)>=first&&t.closedAt.slice(0,10)<last;
    return new Date(t.closedAt)>=start&&new Date(t.closedAt)<end;
