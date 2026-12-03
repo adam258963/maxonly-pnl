@@ -8,7 +8,7 @@ function box(x,y,w,h,r,fill){ctx.fillStyle=fill;ctx.beginPath();if(typeof ctx.ro
 function text(s,x,y,size,color='#eef6ef',weight=400,max=Infinity){ctx.font=`${weight} ${size}px Arial, sans-serif`;while(ctx.measureText(s).width>max&&size>10){size--;ctx.font=`${weight} ${size}px Arial, sans-serif`;}ctx.fillStyle=color;ctx.fillText(s,x,y);}
 function line(points,color,width=1){ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();}
 function background(w,h,v){
- const media=options.backgroundMedia,iw=media?.videoWidth||media?.naturalWidth,ih=media?.videoHeight||media?.naturalHeight;
+ const media=options.backgroundMedia,iw=media?.videoWidth||media?.naturalWidth||media?.width,ih=media?.videoHeight||media?.naturalHeight||media?.height;
  if(theme==='custom'&&iw&&ih&&(media.readyState===undefined||media.readyState>=2)){const scale=Math.max(w/iw,h/ih),sw=w/scale,sh=h/scale;ctx.fillStyle='#07100f';ctx.fillRect(0,0,w,h);ctx.drawImage(media,(iw-sw)/2,(ih-sh)/2,sw,sh,0,0,w,h);ctx.fillStyle='rgba(0,0,0,0.52)';ctx.fillRect(0,0,w,h);return;}
 ctx.fillStyle='#07100f';ctx.fillRect(0,0,w,h);let cx=v?w*.62:w*.82,cy=v?h*.33:h*.52;const glow=ctx.createRadialGradient(cx,cy,0,cx,cy,w*.7);glow.addColorStop(0,theme==='prism'?'#164657':theme==='grid'?'#232942':'#15442f');glow.addColorStop(1,'#07100f');ctx.fillStyle=glow;ctx.fillRect(0,0,w,h);
  if(theme==='orbit'){ctx.save();ctx.translate(cx,cy);ctx.rotate(-.5);for(let i=9;i>=0;i--){ctx.beginPath();ctx.ellipse(i*3,i*5,w*.24,w*.15,0,0,Math.PI*2);ctx.strokeStyle=i===0?'#bbff92':`rgba(71,177,100,${.08+i*.045})`;ctx.lineWidth=i===0?3:11;ctx.stroke();}ctx.restore();}
@@ -19,7 +19,7 @@ ctx.fillStyle='#07100f';ctx.fillRect(0,0,w,h);let cx=v?w*.62:w*.82,cy=v?h*.33:h*
 
 // Account and source are retained in history; card artwork has no mode badges.
 const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;canvas.classList.toggle('story',v);background(w,h,v);const p=v?72:54;
- box(p,p,54,54,27,'#24382a');if(avatar){ctx.save();ctx.beginPath();ctx.arc(p+27,p+27,27,0,Math.PI*2);ctx.clip();let s=Math.min(avatar.naturalWidth,avatar.naturalHeight);ctx.drawImage(avatar,(avatar.naturalWidth-s)/2,(avatar.naturalHeight-s)/2,s,s,p,p,54,54);ctx.restore();}else text('М',p+13,p+37,27,'#b0fa69',700);
+ box(p,p,54,54,27,'#24382a');if(avatar){ctx.save();ctx.beginPath();ctx.arc(p+27,p+27,27,0,Math.PI*2);ctx.clip();const aw=avatar.naturalWidth||avatar.width,ah=avatar.naturalHeight||avatar.height;let s=Math.min(aw,ah);ctx.drawImage(avatar,(aw-s)/2,(ah-s)/2,s,s,p,p,54,54);ctx.restore();}else text('М',p+13,p+37,27,'#b0fa69',700);
  text((options.nickname||'МаксOnly').trim().slice(0,24)||'МаксOnly',p+70,p+23,23,'#ecf5ee',700,v?600:580);text('TRADE JOURNAL / CLOSED POSITION',p+70,p+45,10,'#91a799',500);
  const top=v?640:155;text('ЗАКРЫТАЯ СДЕЛКА · '+(t.currency||'USD'),p,top,13,'#9bb2a4',600);text(t.pair,p,top+55,v?55:44,'#f0f8f1',700,w-2*p);
  const py=top+80,pw=v?w-2*p:610,ph=v?245:120;box(p,py,pw,ph,18,t.total>0?'#b0fa69':'#bed0c5');text('ПРОФИТ',p+25,py+27,13,'#304423',700);
