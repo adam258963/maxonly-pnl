@@ -21,10 +21,10 @@ async function mediaSmoke(fixture){
  const first=card.toDataURL();await wait(650);const second=card.toDataURL();if(first===second)throw Error('Video card is not animated');
  await wait(1800);if(background.element.paused||background.element.ended)throw Error('Video stopped at end instead of looping');
  const snapshot=await new Promise(r=>card.toBlob(r));if(!snapshot||snapshot.size<1000)throw Error('Video PNG snapshot missing');
- const settings=(await(await fetch('/api/state')).json()).settings;if(settings.theme!=='custom'||settings.background.mime!=='video/webm')throw Error('Video settings not saved');
+ const savedSettings=(await(await fetch('/api/state')).json()).settings;if(savedSettings.theme!=='custom'||savedSettings.background.mime!=='video/webm')throw Error('Video settings not saved');
  document.getElementById('format').value='story';document.getElementById('settings-form').requestSubmit();await until(()=>card.height===1920);if(card.toDataURL().length<1000)throw Error('Vertical card export failed');
  document.getElementById('theme').value='orbit';document.getElementById('settings-form').requestSubmit();await until(()=>background.element===null);
  document.getElementById('theme').value='custom';document.getElementById('settings-form').requestSubmit();await until(()=>background.element?.readyState>=2);
- return {id:settings.background.id,png:card.toDataURL('image/png')};
+ return {id:savedSettings.background.id,png:card.toDataURL('image/png')};
 }
 module.exports={mediaSmoke};
