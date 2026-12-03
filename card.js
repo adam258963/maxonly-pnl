@@ -18,7 +18,8 @@ ctx.fillStyle='#07100f';ctx.fillRect(0,0,w,h);let cx=v?w*.62:w*.82,cy=v?h*.33:h*
  for(let i=0;i<45;i++){let x=((i*197+47)%1200)/1200*w,y=((i*109+11)%630)/630*h;ctx.fillStyle='#c6ffd322';ctx.fillRect(x,y,2,2);}}
 
 // Account and source are retained in history; card artwork has no mode badges.
-const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;canvas.classList.toggle('story',v);background(w,h,v);const p=v?72:54;
+const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;canvas.classList.toggle('story',v);const layer=options.exportLayer,p=v?72:54;if(layer==='foreground'||layer==='caption')ctx.clearRect(0,0,w,h);if(layer!=='foreground'&&layer!=='caption')background(w,h,v);if(layer==='background')return {caption:null};
+ if(layer!=='caption'){
  box(p,p,54,54,27,'#24382a');if(avatar){ctx.save();ctx.beginPath();ctx.arc(p+27,p+27,27,0,Math.PI*2);ctx.clip();const aw=avatar.naturalWidth||avatar.width,ah=avatar.naturalHeight||avatar.height;let s=Math.min(aw,ah);ctx.drawImage(avatar,(aw-s)/2,(ah-s)/2,s,s,p,p,54,54);ctx.restore();}else text('М',p+13,p+37,27,'#b0fa69',700);
  text((options.nickname||'МаксOnly').trim().slice(0,24)||'МаксOnly',p+70,p+23,23,'#ecf5ee',700,v?600:580);text('TRADE JOURNAL / CLOSED POSITION',p+70,p+45,10,'#91a799',500);
  const top=v?640:155;text('ЗАКРЫТАЯ СДЕЛКА · '+(t.currency||'USD'),p,top,13,'#9bb2a4',600);text(t.pair,p,top+55,v?55:44,'#f0f8f1',700,w-2*p);
@@ -36,9 +37,10 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)
  const pricesY=v?sy+gap*2:sy+gap+61;
  field('ЦЕНА ОТКРЫТИЯ → ЗАКРЫТИЯ',(t.openPrice||'—')+' → '+(t.closePrice||'—'),p,pricesY,w-2*p);
  }
+ }
  let captionBounds=null;
  const caption=typeof options.caption==='string'?options.caption.trim().replace(/\s+/g,' ').slice(0,120):'';
- if(caption){
+ if(caption&&layer!=='foreground'){
   const progress=options.captionAnimation==='none'||!Number.isFinite(options.captionProgress)?1:Math.max(0,Math.min(1,options.captionProgress));
    const max=w-2*p,size=v?38:t.source==='MANUAL'?27:20,height=Math.round(size*1.25);
    const chars=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(caption)].map(x=>x.segment):Array.from(caption);

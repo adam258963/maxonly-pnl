@@ -1,46 +1,50 @@
 'use strict';
-const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
-const {recordingType,extension,secondsFor}=require('../video-export');
-
-test('video selects an available container and never labels WebM as MP4',()=>{
- const mp4=recordingType({isTypeSupported:m=>m.startsWith('video/mp4')});assert.equal(extension(mp4),'mp4');
- const webm=recordingType({isTypeSupported:m=>m==='video/webm;codecs=vp8'});assert.equal(extension(webm),'webm');
- assert.throws(()=>recordingType({isTypeSupported:()=>false}));assert.throws(()=>extension('image/png'));
- assert.equal(secondsFor('source',{duration:2.5}),2.5);assert.equal(secondsFor('source',null),8);
- assert.equal(secondsFor('15',{duration:Infinity}),15);assert.throws(()=>secondsFor('source',{duration:Infinity}));assert.throws(()=>secondsFor('0',null));
-});
-
-function harness(){
- let clock=0,stoppedTracks=0,recorder,paint=[];
- const intervals=new Map(),timeouts=new Map();let sequence=0;
- const document=new EventTarget();document.hidden=false;
- document.createElement=tag=>{assert.equal(tag,'canvas');return {width:0,height:0,captureStream:()=>({getTracks:()=>[{stop(){stoppedTracks++;}}]})};};
- class Recorder{
-  static isTypeSupported(mime){return mime.startsWith('video/webm');}
-  constructor(_stream,options){recorder=this;this.mimeType=options.mimeType;this.state='inactive';}
-  start(){this.state='recording';}
-  stop(){this.state='inactive';queueMicrotask(()=>{this.ondataavailable?.({data:new Blob(['encoded-video'],{type:this.mimeType})});this.onstop?.();});}
- }
- const sandbox={document,MediaRecorder:Recorder,Blob,DOMException,performance:{now:()=>clock},setInterval:fn=>{intervals.set(++sequence,fn);return sequence;},clearInterval:id=>intervals.delete(id),setTimeout:(fn,delay)=>{timeouts.set(++sequence,{fn,at:clock+delay});return sequence;},clearTimeout:id=>timeouts.delete(id),PnlCard:{render(c,t,o){c.width=1200;c.height=630;paint.push(JSON.parse(JSON.stringify({t,o})));}}};sandbox.window=sandbox;
- vm.runInNewContext(fs.readFileSync(require.resolve('../video-export'),'utf8'),sandbox);
- return {api:sandbox.PnlVideo,document,paint,intervals,timeouts,get recorder(){return recorder;},get stoppedTracks(){return stoppedTracks;},advance(ms){clock+=ms;for(const fn of [...intervals.values()])fn();for(const [id,t] of [...timeouts])if(t.at<=clock){timeouts.delete(id);t.fn();}}};
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),zlib=require('node:zlib');
+const {execFileSync}=require('node:child_process');
+const {secondsFor}=require('../video-export');
+const {createVideoRenderer,ffmpegPath}=require('../video-renderer.cjs');
+const {createApp}=require('../server');
+const backgrounds=require('../background-store.cjs');
+function png(w,h,color){
+ const crc=b=>{let n=0xffffffff;for(const value of b){n^=value;for(let i=0;i<8;i++)n=(n>>>1)^((n&1)?0xedb88320:0);}return (n^0xffffffff)>>>0;};
+ const chunk=(type,data)=>{const b=Buffer.concat([Buffer.from(type),data]),n=Buffer.alloc(4),c=Buffer.alloc(4);n.writeUInt32BE(data.length);c.writeUInt32BE(crc(b));return Buffer.concat([n,b,c]);};
+ const row=Buffer.alloc(1+w*4);for(let x=0;x<w;x++)for(let c=0;c<4;c++)row[1+x*4+c]=color[c];const raw=Buffer.concat(Array(h).fill(row)),ihdr=Buffer.alloc(13);ihdr.writeUInt32BE(w);ihdr.writeUInt32BE(h,4);ihdr[8]=8;ihdr[9]=6;
+ return 'data:image/png;base64,'+Buffer.concat([Buffer.from([137,80,78,71,13,10,26,10]),chunk('IHDR',ihdr),chunk('IDAT',zlib.deflateSync(raw)),chunk('IEND',Buffer.alloc(0))]).toString('base64');
 }
-test('recording freezes trade and caption, finishes as video and releases capture resources',async()=>{
- const h=harness(),trade={pair:'EUR/USD',total:19200},options={theme:'orbit',caption:'Мой текст',captionPositions:{wide:{x:.2,y:.4}}};
- const recording=h.api.exportCard({trade,options,duration:'8'});
- trade.total=0;options.caption='Changed';options.captionPositions.wide.x=.9;
- h.advance(400);assert(h.paint.at(-1).o.captionProgress>0);h.advance(7600);h.advance(100);
- const result=await recording;assert.equal(result.extension,'webm');assert.equal(result.blob.type,'video/webm;codecs=vp9');assert(result.blob.size>0);
- assert.equal(h.paint.at(-1).t.total,19200);assert.equal(h.paint.at(-1).o.caption,'Мой текст');assert.equal(h.paint.at(-1).o.captionPositions.wide.x,.2);
- assert.equal(h.stoppedTracks,1);assert.equal(h.intervals.size,0);assert.equal(h.timeouts.size,0);
+function boxes(bytes,start=0,end=bytes.length){const out=[];for(let at=start;at+8<=end;){const size=bytes.readUInt32BE(at);assert(size>=8&&at+size<=end);out.push({type:bytes.toString('ascii',at+4,at+8),start:at,size});at+=size;}return out;}
+const fixture=()=>({width:1200,height:630,seconds:1,speed:2,captionAnimation:'none',captionOffset:0,foreground:png(1200,630,[0,0,0,0]),caption:png(1200,630,[0,0,0,0]),background:png(1200,630,[80,30,20,255]),backgroundId:null});
+async function finished(renderer,id){for(let n=0;n<400;n++){const state=renderer.get(id);if(state.status!=='rendering')return state;await new Promise(r=>setTimeout(r,50));}throw Error('Encoder timeout');}
+
+test('speed changes full-source duration; fixed lengths stay fixed; invalid and unbounded durations fail',()=>{
+ for(const speed of [0.5,1,1.5,2]){assert.equal(secondsFor('source',{duration:12},speed),12/speed);assert.equal(secondsFor('8',{duration:12},speed),8);}
+ assert.equal(secondsFor('source',null,2),8);assert.throws(()=>secondsFor('source',{duration:Infinity},1));assert.throws(()=>secondsFor('source',{duration:10000},1));assert.throws(()=>secondsFor('8',null,3));
 });
-test('cancel, hidden window and encoder failure reject without leaving a recording running',async()=>{
- for(const scenario of ['cancel','hidden','codec']){
-  const h=harness(),abort=new AbortController(),recording=h.api.exportCard({trade:{},options:{theme:'orbit'},duration:'8',signal:abort.signal});
-  if(scenario==='cancel')abort.abort();
-  if(scenario==='hidden'){h.document.hidden=true;h.document.dispatchEvent(new Event('visibilitychange'));}
-  if(scenario==='codec')h.recorder.onerror();
-  await assert.rejects(recording,scenario==='cancel'?{name:'AbortError'}:/окно|Кодек/);
-  assert.equal(h.stoppedTracks,1);assert.equal(h.intervals.size,0);assert.equal(h.timeouts.size,0);assert.equal(h.recorder.state,'inactive');
- }
+
+test('native video is a finite H.264 MP4 with front-loaded index, correct accelerated duration and seekable changing frames',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pnl-video-test-')),app=createApp({port:34186,dataDir:dir});await new Promise(r=>app.server.listen(34186,'127.0.0.1',r));
+ try{
+  const {token}=await(await fetch(app.origin+'/api/session')).json();const post=(url,data,key=token)=>fetch(app.origin+url,{method:'POST',headers:{'Content-Type':'application/json','X-Pnl-Token':key},body:JSON.stringify(data)});
+  const input=fixture(),bg=backgrounds.save(dir,Buffer.from(require('./media-fixture.json').webm,'base64'),'video/webm');input.backgroundId=bg.id;input.background=null;
+  assert.equal((await post('/video-export',input,'wrong')).status,403);
+  for(const extra of [{backgroundId:'../../secret'},{speed:100},{seconds:Infinity},{foreground:png(1,1,[0,0,0,0])}])assert.equal((await post('/video-export',{...input,...extra})).status,400);
+  const response=await post('/video-export',input);assert.equal(response.status,202);const job=await response.json();
+  let done;for(let n=0;n<400;n++){done=await(await fetch(app.origin+'/video-export/'+job.id)).json();if(done.status!=='rendering')break;await new Promise(r=>setTimeout(r,50));}
+  assert.equal(done.status,'done',done.error);const download=await fetch(app.origin+done.url);assert.equal(download.headers.get('content-type'),'video/mp4');const bytes=Buffer.from(await download.arrayBuffer());
+  const top=boxes(bytes),moov=top.find(b=>b.type==='moov'),mdat=top.find(b=>b.type==='mdat');assert(moov.start<mdat.start);assert(!top.some(b=>b.type==='moof'));assert(bytes.includes(Buffer.from('avc1')));
+  const mvhd=boxes(bytes,moov.start+8,moov.start+moov.size).find(b=>b.type==='mvhd');assert.equal(bytes[mvhd.start+8],0);const duration=bytes.readUInt32BE(mvhd.start+24)/bytes.readUInt32BE(mvhd.start+20);assert(Math.abs(duration-1)<0.05,duration);
+  const range=await fetch(app.origin+done.url,{headers:{Range:'bytes=0-31'}});assert.equal(range.status,206);assert.equal((await range.arrayBuffer()).byteLength,32);
+  const output=path.join(dir,'check.mp4');fs.writeFileSync(output,bytes);
+  const frame=time=>execFileSync(ffmpegPath(),['-v','error','-ss',String(time),'-i',output,'-frames:v','1','-f','md5','-'],{encoding:'utf8'}).trim();assert.notEqual(frame(0.1),frame(0.8));
+  const long=await(await post('/video-export',{...input,seconds:30})).json();assert.equal((await post('/video-export',input)).status,409);await post('/video-export/'+long.id+'/cancel',{});
+  let cancelled;for(let n=0;n<100;n++){cancelled=await(await fetch(app.origin+'/video-export/'+long.id)).json();if(cancelled.status==='cancelled')break;await new Promise(r=>setTimeout(r,50));}assert.equal(cancelled.status,'cancelled');assert.equal((await fetch(app.origin+'/video-export/'+long.id+'/video.mp4')).status,404);
+ }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
+test('native static background and caption fade encode, and cancellation permits a retry',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pnl-video-layers-')),renderer=createVideoRenderer({dataDir:dir});
+ try{
+  const input={...fixture(),seconds:2,speed:1,captionAnimation:'fade',captionOffset:8,caption:png(1200,630,[255,255,255,128])};
+  const cancelled=renderer.start({...input,seconds:30});await renderer.cancel(cancelled.id);await finished(renderer,cancelled.id);
+  const job=renderer.start(input),done=await finished(renderer,job.id);assert.equal(done.status,'done',done.error);assert.equal(done.percent,100);
+ }finally{renderer.dispose();fs.rmSync(dir,{recursive:true,force:true});}
 });

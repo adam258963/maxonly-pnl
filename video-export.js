@@ -1,133 +1,85 @@
 'use strict';
 (function(root){
- const MAX_BYTES=512*1024*1024;
- function recordingType(Recorder){
-  if(!Recorder?.isTypeSupported)throw Error('Экспорт видео недоступен. Обнови приложение или открой панель в Chrome.');
-  for(const mime of ['video/mp4;codecs=avc1.42002a','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm']){
-   if(Recorder.isTypeSupported(mime))return mime;
-  }
-  throw Error('В этой версии браузера нет подходящего кодека для записи видео.');
- }
- function extension(mime){
-  if(/^video\/mp4(?:;|$)/i.test(mime))return 'mp4';
-  if(/^video\/webm(?:;|$)/i.test(mime))return 'webm';
-  throw Error('Неизвестный формат записанного видео.');
- }
- function secondsFor(choice,video){
-  if(choice==='source'){
-   if(!video)return 8;
-   if(!Number.isFinite(video.duration)||video.duration<=0)throw Error('Не удалось определить длину фона. Выбери 8, 15 или 30 секунд.');
-   return video.duration;
-  }
-  const seconds=Number(choice);
-  if(![8,15,30].includes(seconds))throw Error('Выбери длительность видео из списка.');
+ const SPEEDS=[0.5,1,1.5,2];
+ function secondsFor(choice,video,speed=1){
+  if(!SPEEDS.includes(speed))throw Error('Выбери скорость из списка.');
+  const seconds=choice==='source'?(video?video.duration/speed:8):Number(choice);
+  if(choice!=='source'&&![8,15,30].includes(seconds))throw Error('Выбери длительность видео из списка.');
+  if(!Number.isFinite(seconds)||seconds<0.05||seconds>600)throw Error('Длина ролика должна быть от 0,05 секунды до 10 минут. Выбери 8, 15 или 30 секунд.');
   return seconds;
  }
  const aborted=()=>new DOMException('Экспорт отменён.','AbortError');
- function copyImage(element){
-  if(!element)return null;
-  const c=document.createElement('canvas');c.width=element.naturalWidth||element.width;c.height=element.naturalHeight||element.height;
-  c.getContext('2d').drawImage(element,0,0);return c;
+ async function request(url,{signal,token,data,method='GET'}={}){
+  const response=await fetch(url,{method,signal,headers:data?{'Content-Type':'application/json','X-Pnl-Token':token}:{},body:data?JSON.stringify(data):undefined});
+  const result=await response.json();if(!response.ok)throw Error(result.error||'Ошибка экспорта видео.');return result;
  }
- function loadVideo(video,url,signal){
-  return new Promise((resolve,reject)=>{
-   const cleanup=()=>{clearTimeout(timer);video.removeEventListener('loadeddata',loaded);video.removeEventListener('error',failed);signal?.removeEventListener('abort',cancel);};
-   const loaded=()=>{cleanup();resolve();},failed=()=>{cleanup();reject(Error('Не удалось загрузить видеофон для экспорта. Выбери файл заново.'));},cancel=()=>{cleanup();reject(aborted());};
-   const timer=setTimeout(failed,15000);
-   video.addEventListener('loadeddata',loaded,{once:true});video.addEventListener('error',failed,{once:true});signal?.addEventListener('abort',cancel,{once:true});
-   if(signal?.aborted)return cancel();video.src=url;video.load();
-  });
- }
- async function exportCard({trade,options,duration='source',signal,onProgress=()=>{}}){
+ function pause(ms,signal){return new Promise((resolve,reject)=>{const done=()=>{signal?.removeEventListener('abort',cancel);resolve();},cancel=()=>{clearTimeout(timer);signal?.removeEventListener('abort',cancel);reject(aborted());};const timer=setTimeout(done,ms);signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();});}
+ async function exportCard({trade,options,duration='source',speed=1,signal,onProgress=()=>{}}){
   if(signal?.aborted)throw aborted();
-  const mime=recordingType(root.MediaRecorder),canvas=document.createElement('canvas');
-  if(!canvas.captureStream)throw Error('В этой версии браузера нет записи карточки в видео.');
-  if(document.hidden)throw Error('Открой окно приложения для экспорта видео.');
-  // Freeze both data and media at the click; editing the preview cannot alter this clip.
-  const {avatar,backgroundMedia,...style}=options;
-  const frozen={...JSON.parse(JSON.stringify(style)),avatar:copyImage(avatar)},closedTrade=JSON.parse(JSON.stringify(trade));
-  let video=null,stream=null,recorder=null;
+  if(location.protocol==='file:')throw Error('Для MP4 открой генератор через приложение или локальную панель.');
+  const media=options.backgroundMedia,isVideo=options.theme==='custom'&&media?.tagName==='VIDEO';
+  if(options.theme==='custom'&&!media)throw Error('Дождись загрузки своего фона.');
+  const seconds=secondsFor(duration,isVideo?media:null,speed),canvas=document.createElement('canvas');
+  const render=exportLayer=>{const box=root.PnlCard.render(canvas,trade,{...options,captionProgress:1,exportLayer}).caption;return {png:canvas.toDataURL('image/png'),box};};
+  const foreground=render('foreground').png,caption=render('caption');
+  let backgroundId=null,background=null;
+  if(isVideo){const url=new URL(media.currentSrc||media.src,location.href),m=/^\/background\/([a-f0-9]{64})$/.exec(url.pathname);if(url.origin!==location.origin||!m)throw Error('Сначала загрузи видеофон в приложение.');backgroundId=m[1];}
+  else background=render('background').png;
+  const width=canvas.width,height=canvas.height,captionOffset=caption.box?Math.max(0,Math.min(height>1000?20:8,height-16-caption.box.y-caption.box.height)):0;
+  const payload={width,height,seconds,speed,foreground,caption:caption.png,backgroundId,background,captionAnimation:options.captionAnimation==='none'?'none':'fade',captionOffset};
+  let id=null,token=null,completed=false;
   try{
-   if(style.theme==='custom'){
-    if(!backgroundMedia)throw Error('Дождись загрузки своего фона и повтори экспорт.');
-    if(backgroundMedia.tagName==='VIDEO'){
-     video=document.createElement('video');video.muted=true;video.defaultMuted=true;video.playsInline=true;video.preload='auto';video.loop=duration!=='source';
-     await loadVideo(video,backgroundMedia.currentSrc||backgroundMedia.src,signal);frozen.backgroundMedia=video;
-    }else frozen.backgroundMedia=copyImage(backgroundMedia);
-   }
+   ({token}=await request('/api/session',{signal}));
    if(signal?.aborted)throw aborted();
-   if(document.hidden)throw Error('Открой окно приложения и повтори экспорт видео.');
-   const seconds=secondsFor(duration,video);
-   const render=elapsed=>{const fraction=Math.max(0,Math.min(1,(elapsed-0.2)));root.PnlCard.render(canvas,closedTrade,{...frozen,captionProgress:1-Math.pow(1-fraction,3)});};
-   render(0);stream=canvas.captureStream(30);
-   recorder=new root.MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:canvas.height>1000?10000000:6000000});
-   const actualMime=recorder.mimeType||mime,ext=extension(actualMime);
-   const blob=await new Promise((resolve,reject)=>{
-    let timer=null,watchdog=null,finishTimer=null,playTimer=null,stopping=false,settled=false,error=null,bytes=0,start=0,lastVideoTime=-1,lastAdvance=0;
-    const chunks=[];
-    const cleanup=()=>{clearInterval(timer);clearTimeout(watchdog);clearTimeout(finishTimer);clearTimeout(playTimer);signal?.removeEventListener('abort',cancel);document.removeEventListener('visibilitychange',visibility);if(video){video.onended=null;video.onerror=null;}};
-    const settle=()=>{if(settled)return;settled=true;cleanup();if(error)return reject(error);if(!bytes)return reject(Error('Видео получилось пустым. Повтори экспорт.'));resolve(new Blob(chunks,{type:actualMime}));};
-    const stop=failure=>{
-     if(settled)return;
-     if(failure)error=failure;
-     if(stopping)return;stopping=true;clearInterval(timer);video?.pause();
-     watchdog=setTimeout(()=>{error=error||Error('Не удалось завершить запись видео. Повтори экспорт.');settle();},10000);
-     try{if(recorder.state!=='inactive')recorder.stop();else settle();}catch(e){error=e;settle();}
-    };
-    const cancel=()=>stop(aborted());
-    const visibility=()=>{if(document.hidden)stop(Error('Экспорт остановлен: окно приложения было скрыто. Оставь его открытым до завершения.'));};
-    const complete=()=>{if(stopping||finishTimer)return;render(seconds);finishTimer=setTimeout(()=>stop(),80);};
-    recorder.ondataavailable=event=>{if(settled||!event.data.size)return;chunks.push(event.data);bytes+=event.data.size;if(bytes>MAX_BYTES)stop(Error('Ролик превышает 512 МБ. Выбери более короткую длительность.'));};
-    recorder.onerror=()=>stop(Error('Кодек не смог записать видео. Попробуй горизонтальный размер или более короткий ролик.'));
-    recorder.onstop=settle;
-    signal?.addEventListener('abort',cancel,{once:true});document.addEventListener('visibilitychange',visibility);
-    if(video){video.onended=complete;video.onerror=()=>stop(Error('Видеофон перестал воспроизводиться. Экспорт отменён.'));}
-    if(signal?.aborted)return cancel();
-    (async()=>{
-     try{
-      recorder.start(1000);if(video){playTimer=setTimeout(()=>stop(Error('Видеофон не начал воспроизведение. Выбери файл заново.')),10000);await video.play();clearTimeout(playTimer);}if(stopping)return;
-      start=performance.now();lastAdvance=start;onProgress({elapsed:0,seconds,percent:0});
-      timer=setInterval(()=>{
-       try{
-        const now=performance.now(),elapsed=(now-start)/1000;
-        if(video){if(video.currentTime!==lastVideoTime){lastVideoTime=video.currentTime;lastAdvance=now;}else if(now-lastAdvance>10000)throw Error('Видеофон завис. Экспорт отменён; выбери файл заново.');}
-        render(Math.min(elapsed,seconds));onProgress({elapsed:Math.min(elapsed,seconds),seconds,percent:Math.min(99,elapsed/seconds*100)});
-        if((!video||duration!=='source')&&elapsed>=seconds)complete();
-        if(video&&duration==='source'&&elapsed>seconds+15)throw Error('Видеофон не завершился вовремя. Выбери фиксированную длину ролика.');
-       }catch(e){stop(e);}
-      },1000/30);
-     }catch(e){stop(e);}
-    })();
-   });
-   onProgress({elapsed:seconds,seconds,percent:100});
-   return {blob,extension:ext,mimeType:actualMime,width:canvas.width,height:canvas.height,seconds};
-  }finally{
-   if(recorder){recorder.ondataavailable=recorder.onstop=recorder.onerror=null;if(recorder.state!=='inactive')try{recorder.stop();}catch{}}
-   stream?.getTracks().forEach(track=>track.stop());
-   if(video){video.pause();video.removeAttribute('src');video.load();}
-  }
+   // Receive the id even if the user cancels this POST, so the encoder can be stopped.
+   let job=await request('/video-export',{method:'POST',token,data:payload});id=job.id;
+   while(true){
+    if(signal?.aborted)throw aborted();
+    onProgress({percent:job.percent,seconds,elapsed:job.percent/100*seconds});
+    if(job.status==='done'){completed=true;return {url:job.url,extension:'mp4',mimeType:'video/mp4',width,height,seconds};}
+    if(job.status==='cancelled')throw aborted();if(job.status==='failed')throw Error(job.error);
+    await pause(300,signal);job=await request('/video-export/'+id,{signal});
+   }
+  }finally{if(id&&!completed)await request('/video-export/'+id+'/cancel',{method:'POST',token,data:{}}).catch(()=>{});}
  }
  class VideoExportControl{
   constructor({getInput,available=true}){
    this.getInput=getInput;this.available=available;this.busy=false;this.controller=null;
-   this.button=document.getElementById('download-video');this.duration=document.getElementById('video-duration');this.cancel=document.getElementById('cancel-video');this.progress=document.getElementById('video-progress');this.status=document.getElementById('video-status');
+   for(const [key,id] of Object.entries({button:'download-video',duration:'video-duration',speed:'video-speed',cancel:'cancel-video',progress:'video-progress',status:'video-status',preview:'export-preview'}))this[key]=document.getElementById(id);
    this.button.addEventListener('click',()=>this.run());this.cancel.addEventListener('click',()=>this.controller?.abort());this.update();
   }
   setAvailable(value){this.available=value;this.update();}
-  update(){this.button.disabled=this.busy||!this.available;this.duration.disabled=this.busy;this.cancel.hidden=!this.busy;}
+  update(){this.button.disabled=this.busy||!this.available;this.duration.disabled=this.busy;this.speed.disabled=this.busy;this.cancel.hidden=!this.busy;}
   async run(){
    if(this.busy||!this.available)return;
-   this.busy=true;this.controller=new AbortController();this.progress.hidden=false;this.progress.value=0;this.status.textContent='Подготавливаю видео…';this.update();
+   this.busy=true;this.controller=new AbortController();this.progress.hidden=false;this.progress.value=0;this.status.textContent='Подготавливаю MP4…';this.update();
    try{
-    const input=this.getInput();
-    const output=await exportCard({...input,duration:this.duration.value,signal:this.controller.signal,onProgress:p=>{this.progress.value=p.percent;this.status.textContent=`Записываю видео: ${Math.floor(p.percent)}% · ${Math.floor(p.elapsed)} / ${Math.ceil(p.seconds)} сек. Оставь окно открытым.`;}});
-    const url=URL.createObjectURL(output.blob),a=document.createElement('a');a.href=url;a.download=`MaxOnly-${output.width}x${output.height}-${Date.now()}.${output.extension}`;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
-    this.status.textContent=`Видео ${output.extension.toUpperCase()} подготовлено · ${output.width} × ${output.height} · без звука.`;
+    const output=await exportCard({...this.getInput(),duration:this.duration.value,speed:Number(this.speed.value),signal:this.controller.signal,onProgress:p=>{this.progress.value=p.percent;this.status.textContent=`Собираю MP4: ${Math.floor(p.percent)}% · длина ролика ${p.seconds.toFixed(1)} сек.`;}});
+    const a=document.createElement('a');a.href=output.url;a.download=`MaxOnly-${output.width}x${output.height}-${Date.now()}.mp4`;a.click();
+    this.preview.src=output.url;this.preview.hidden=false;this.preview.load();
+    this.status.textContent=`MP4 готов · ${output.width} × ${output.height} · ${output.seconds.toFixed(1)} сек. · без звука. Ниже можно посмотреть и перемотать.`;
    }catch(e){this.status.textContent=e.name==='AbortError'?'Экспорт отменён.':e.message;}
    finally{this.busy=false;this.controller=null;this.progress.hidden=true;this.update();}
   }
  }
- const api={exportCard,recordingType,extension,secondsFor};
+ class BackgroundTransport{
+  constructor(background){
+   this.background=background;this.media=null;this.seeking=false;
+   this.container=document.getElementById('background-transport');this.seek=document.getElementById('background-seek');this.time=document.getElementById('background-time');this.toggle=document.getElementById('background-toggle');this.speed=document.getElementById('video-speed');
+   this.sync=event=>{this.update();if(event?.type==='seeked')background.onFrame();};this.speed.addEventListener('input',()=>{if(this.media)this.media.playbackRate=Number(this.speed.value);});
+   this.toggle.addEventListener('click',async()=>{if(!this.media)return;if(this.media.paused){try{await background.play();}catch(e){this.time.textContent=e.message;}}else background.stop();this.update();});
+   this.seek.addEventListener('input',()=>{if(this.media&&Number.isFinite(this.media.duration)){this.media.currentTime=Number(this.seek.value)/1000*this.media.duration;this.update();}});
+   this.update();
+  }
+  update(){
+   const next=this.background.element?.tagName==='VIDEO'?this.background.element:null;
+   if(next!==this.media){if(this.media)for(const e of ['timeupdate','seeked','play','pause'])this.media.removeEventListener(e,this.sync);this.media=next;if(next){next.playbackRate=Number(this.speed.value);for(const e of ['timeupdate','seeked','play','pause'])next.addEventListener(e,this.sync);}}
+   this.container.hidden=!next;if(!next)return;
+   this.toggle.textContent=next.paused?'Воспроизвести':'Пауза';this.seek.disabled=!Number.isFinite(next.duration)||next.duration<=0;
+   this.seek.value=this.seek.disabled?0:Math.round(next.currentTime/next.duration*1000);this.time.textContent=`${next.currentTime.toFixed(1)} / ${Number.isFinite(next.duration)?next.duration.toFixed(1):'—'} сек.`;
+  }
+ }
+ const api={exportCard,secondsFor};
  if(typeof module==='object'&&module.exports)module.exports=api;
- else{root.PnlVideo=api;root.VideoExportControl=VideoExportControl;}
+ else{root.PnlVideo=api;root.VideoExportControl=VideoExportControl;root.BackgroundTransport=BackgroundTransport;}
 })(typeof window==='object'?window:globalThis);

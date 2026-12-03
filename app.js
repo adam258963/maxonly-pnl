@@ -5,8 +5,9 @@ let localBackgroundURL='';
 let theme='orbit',avatar=null,captionPositions={wide:null,story:null},captionBounds=null;
 const background=new BackgroundMedia({onFrame:renderPreview,onError:e=>{$('status').textContent=e.message;}});
 const captionMotion=new CaptionMotion({onFrame:renderPreview});
+const backgroundTransport=new BackgroundTransport(background);
 function cardOptions(){return {theme,format:$('format').value,nickname:$('nickname').value,caption:$('caption').value,captionAnimation:$('caption-animation').value,captionPositions:{...captionPositions},avatar,backgroundMedia:background.element};}
-function renderPreview(){captionBounds=PnlCard.render(canvas,FIXTURES[$('fixture').value],{...cardOptions(),captionProgress:captionMotion.progress}).caption;captionDrag.update();}
+function renderPreview(){captionBounds=PnlCard.render(canvas,FIXTURES[$('fixture').value],{...cardOptions(),captionProgress:captionMotion.progress}).caption;captionDrag.update();backgroundTransport.update();}
 const captionDrag=new CaptionDrag(canvas,{getBounds:()=>captionBounds,onStart:()=>{captionMotion.stop();renderPreview();},onChange:position=>{captionPositions={...captionPositions,[$('format').value]:position};renderPreview();}});
 $('caption-reset').addEventListener('click',()=>{captionDrag.cancel();captionPositions={...captionPositions,[$('format').value]:null};captionMotion.stop();renderPreview();});
 for(const id of ['caption','caption-animation'])$(id).addEventListener('input',()=>captionMotion.start(cardOptions()));

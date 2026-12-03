@@ -3,8 +3,9 @@ const $=id=>document.getElementById(id);
 let token='',trades=[],settings={theme:'orbit',format:'wide',nickname:'МаксOnly',avatarVersion:0},selected=null,avatar=null,visibleCount=100,avatarLoad=0,refreshRevision=0,captionDirty=false,captionPositions={wide:null,story:null},captionBounds=null;
 const background=new BackgroundMedia({onFrame:renderPreview,onError:e=>status(e.message,true)});
 const captionMotion=new CaptionMotion({onFrame:renderPreview});
+const backgroundTransport=new BackgroundTransport(background);
 function captionOptions(){return {caption:$('caption').value,captionAnimation:$('caption-animation').value,captionPositions:{...captionPositions}};}
-function renderPreview(){captionBounds=selected?PnlCard.render($('card'),selected,{...settings,...captionOptions(),captionProgress:captionMotion.progress,avatar,backgroundMedia:background.element}).caption:null;captionDrag.update();}
+function renderPreview(){captionBounds=selected?PnlCard.render($('card'),selected,{...settings,...captionOptions(),captionProgress:captionMotion.progress,avatar,backgroundMedia:background.element}).caption:null;captionDrag.update();backgroundTransport.update();}
 const captionDrag=new CaptionDrag($('card'),{getBounds:()=>captionBounds,onStart:()=>{captionMotion.stop();renderPreview();},onChange:position=>{captionPositions={...captionPositions,[settings.format==='story'?'story':'wide']:position};captionDirty=true;renderPreview();},onEnd:()=>status('Позиция текста изменена. Нажми «Сохранить настройки» для OBS.')});
 $('caption-reset').addEventListener('click',()=>{captionDrag.cancel();captionPositions={...captionPositions,[settings.format==='story'?'story':'wide']:null};captionDirty=true;captionMotion.stop();renderPreview();status('Текст возвращён вниз. Нажми «Сохранить настройки».');});
 for(const id of ['caption','caption-animation'])$(id).addEventListener('input',()=>{captionDirty=true;captionMotion.start(captionOptions());});
