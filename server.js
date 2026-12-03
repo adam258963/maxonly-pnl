@@ -4,12 +4,14 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {randomBytes}=require('node:crypto');
 const {validateTrade}=require('./trade.js');
+const backgroundStore=require('./background-store.cjs');
 const DEFAULT_SETTINGS={theme:'orbit',format:'wide',nickname:'МаксOnly',avatarVersion:0,autoShow:true};
 class ApiError extends Error{constructor(status,message){super(message);this.status=status;}}
 function settingsFor(input,previous=DEFAULT_SETTINGS){
- if(!input||!['orbit','prism','grid'].includes(input.theme)||!['wide','story'].includes(input.format)||typeof input.nickname!=='string'||input.nickname.trim().length<1||input.nickname.length>24||/[\x00-\x1f]/.test(input.nickname))throw new ApiError(400,'Некорректные настройки оформления.');
+ if(!input||!['orbit','prism','grid','custom'].includes(input.theme)||!['wide','story'].includes(input.format)||typeof input.nickname!=='string'||input.nickname.trim().length<1||input.nickname.length>24||/[\x00-\x1f]/.test(input.nickname))throw new ApiError(400,'Некорректные настройки оформления.');
  if(input.autoShow!==undefined&&typeof input.autoShow!=='boolean')throw new ApiError(400,'Некорректный режим показа.');
- return {autoShow:input.autoShow??previous.autoShow??true,theme:input.theme,format:input.format,nickname:input.nickname.trim(),avatarVersion:previous.avatarVersion};
+ const background=backgroundStore.metadata(previous.background);if(input.theme==='custom'&&!background)throw new ApiError(400,'Сначала загрузи свой фон.');
+ return {background,autoShow:input.autoShow??previous.autoShow??true,theme:input.theme,format:input.format,nickname:input.nickname.trim(),avatarVersion:previous.avatarVersion};
 }
 function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
  if(!Number.isInteger(port)||port<1024||port>65535)throw Error('PORT должен быть целым числом 1024–65535.');
@@ -31,15 +33,16 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
  function json(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));}
  async function body(req,limit=16384){const chunks=[];let size=0;for await(const b of req){size+=b.length;if(size>limit)throw new ApiError(413,'Слишком большой запрос.');chunks.push(b);}return Buffer.concat(chunks);}
  async function jsonBody(req){if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))throw new ApiError(415,'Нужен Content-Type: application/json');try{return JSON.parse((await body(req)).toString('utf8'));}catch(e){if(e instanceof ApiError)throw e;throw new ApiError(400,'Некорректный JSON.');}}
- const assets={'/updates-ui.js':'updates-ui.js','/stats.js':'stats.js','/overlay-diagnostic.js':'overlay-diagnostic.js','/':'panel.html','/panel.html':'panel.html','/panel.js':'panel.js','/panel.css':'panel.css','/overlay.html':'overlay.html','/overlay.js':'overlay.js','/overlay.css':'overlay.css','/overlay-queue.js':'overlay-queue.js','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/card.js':'card.js','/trade.js':'trade.js'};
+ const assets={'/background-media.js':'background-media.js','/updates-ui.js':'updates-ui.js','/stats.js':'stats.js','/overlay-diagnostic.js':'overlay-diagnostic.js','/':'panel.html','/panel.html':'panel.html','/panel.js':'panel.js','/panel.css':'panel.css','/overlay.html':'overlay.html','/overlay.js':'overlay.js','/overlay.css':'overlay.css','/overlay-queue.js':'overlay-queue.js','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/card.js':'card.js','/trade.js':'trade.js'};
  async function handler(req,res){try{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if(req.headers.host!==`127.0.0.1:${port}`)throw new ApiError(403,'Открывайте сервер через '+origin);
   if(req.headers.origin&&req.headers.origin!==origin)throw new ApiError(403,'Чужой Origin запрещён.');
   if(req.headers['sec-fetch-site']==='cross-site')throw new ApiError(403,'Чужой сайт запрещён.');
   const url=new URL(req.url,origin),route=url.pathname;
+  if(['GET','HEAD'].includes(req.method)&&route.startsWith('/background/')){if(backgroundStore.serve(req,res,dataDir,route.slice(12)))return;throw new ApiError(404,'Фон не найден.');}
   if(req.method==='GET'&&route==='/api/session')return json(res,200,{token,origin,stage:2});
-  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.7.3',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
+  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.8.0',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
   if(req.method==='GET'&&route==='/api/updates')return json(res,200,updates?.status()||{enabled:false,version:require('./package.json').version,busy:false,phase:'disabled',message:'Обновления доступны в установленном Windows-приложении. Открой его через меню «Пуск».'});
   if(req.method==='GET'&&route==='/api/state')return json(res,200,{settings:state.settings,trades:state.trades});
   if(req.method==='GET'&&route==='/events'){
@@ -62,6 +65,12 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
    }
    if(route==='/show'){const input=await jsonBody(req),trade=state.trades.find(t=>t.id===input?.id);if(!trade)throw new ApiError(404,'Сделка не найдена.');emit(trade);return json(res,200,{shown:true});}
    if(route==='/settings'){const input=await jsonBody(req);commit({...state,settings:settingsFor(input,state.settings)});return json(res,200,state.settings);}
+   if(route==='/background'){
+    const mime=req.headers['content-type'];if(!['image/png','image/jpeg','image/webp','video/mp4','video/webm'].includes(mime))throw new ApiError(415,'Неподдерживаемый тип фона.');
+    if(Number(req.headers['content-length'])>backgroundStore.LIMIT)throw new ApiError(413,'Файл больше 100 МБ.');
+    const bytes=await body(req,backgroundStore.LIMIT);let background;try{background=backgroundStore.save(dataDir,bytes,mime);}catch(e){throw new ApiError(400,e.message);}
+    commit({...state,settings:{...state.settings,theme:'custom',background}});for(const client of clients)client.write('event: history\ndata: {}\n\n');return json(res,200,state.settings);
+   }
    if(route==='/avatar'){
     if(req.headers['content-type']!=='image/png')throw new ApiError(415,'Для общего аватара нужен PNG.');
     const png=await body(req,3*1024*1024);if(png.length<33||!png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||png.toString('ascii',12,16)!=='IHDR'||png.readUInt32BE(16)<1||png.readUInt32BE(20)<1||png.readUInt32BE(16)>4096||png.readUInt32BE(20)>4096)throw new ApiError(400,'Нужен PNG до 4096 × 4096 и 3 МБ.');
@@ -74,11 +83,11 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
    const filename=route==='/avatar.png'?(fs.existsSync(path.join(dataDir,'avatar.png'))?path.join(dataDir,'avatar.png'):path.join(__dirname,'avatar.png')):path.join(__dirname,assets[route]);
    if(!fs.existsSync(filename))throw new ApiError(404,'Файл не найден.');
    const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.png':'image/png'};
-   res.writeHead(200,{'Content-Type':types[path.extname(filename)],'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"});return res.end(fs.readFileSync(filename));
+   res.writeHead(200,{'Content-Type':types[path.extname(filename)],'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"});return res.end(fs.readFileSync(filename));
   }
   throw new ApiError(req.method==='GET'?404:405,'Маршрут или метод не поддерживается.');
  }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'Ошибка сервера. Проверьте доступ к папке data.'});else res.end();if(!e.status)console.error(e.message);}}
- const server=http.createServer(handler);server.requestTimeout=15000;server.headersTimeout=10000;
+ const server=http.createServer(handler);server.requestTimeout=120000;server.headersTimeout=10000;
  function close(){clearInterval(heartbeat);for(const res of clients)res.end();clients.clear();server.close();}
  function ingestPocket(input,{live=false}={}){
   if(!['POCKET','POCKET_HISTORY'].includes(input.source))throw Error('Ожидалась сделка Pocket.');
