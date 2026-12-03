@@ -9,9 +9,14 @@ async function mediaSmoke(fixture){
  const card=document.getElementById('card');const pixel=card.getContext('2d').getImageData(1180,350,1,1).data;if(pixel[0]<=pixel[1]*2)throw Error('Image did not reach card background');
  const caption=document.getElementById('caption');caption.value='Мой план — мой результат';caption.dispatchEvent(new Event('input'));
  if(captionMotion.progress!==0)throw Error('Caption animation did not start');
- const hiddenCaption=card.toDataURL();const png=document.createElement('canvas');PnlCard.render(png,selected,{...settings,...captionOptions(),backgroundMedia:background.element});const exportedCaption=png.toDataURL();
- if(hiddenCaption===exportedCaption)throw Error('PNG must include full caption during fade');
- await until(()=>captionMotion.progress===1);if(card.toDataURL()!==exportedCaption)throw Error('Caption preview and full PNG differ');
+ const pixels=c=>c.getContext('2d').getImageData(0,500,1200,110).data;
+ const difference=(a,b)=>a.reduce((sum,value,i)=>sum+Math.abs(value-b[i]),0);
+ const hiddenCaption=pixels(card),png=document.createElement('canvas');PnlCard.render(png,selected,{...settings,...captionOptions(),avatar,backgroundMedia:background.element});const exportedCaption=pixels(png),signal=difference(hiddenCaption,exportedCaption);
+ if(signal<10000)throw Error('PNG must include full caption during fade');
+ await until(()=>captionMotion.progress===1);const error=difference(pixels(card),exportedCaption);
+ // Reused and fresh Chromium canvases can rasterize text differently after GPU readback.
+ // Compare the caption pixels with a narrow tolerance, not encoded PNG bytes.
+ if(error>signal*0.1)throw Error('Caption preview and full PNG differ: '+error+' / '+signal);
  document.getElementById('settings-form').requestSubmit();await until(()=>!captionDirty);
  if((await(await fetch('/api/state')).json()).settings.caption!==caption.value)throw Error('Caption was not saved');
  document.getElementById('caption-preview').click();if(captionMotion.progress!==0)throw Error('Caption replay failed');await until(()=>captionMotion.progress===1);
