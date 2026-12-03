@@ -17,11 +17,10 @@ ctx.fillStyle='#07100f';ctx.fillRect(0,0,w,h);let cx=v?w*.62:w*.82,cy=v?h*.33:h*
  const shade=ctx.createLinearGradient(0,0,v?0:w,v?h:0);shade.addColorStop(0,'#040b09aa');shade.addColorStop(.65,'#040b0922');shade.addColorStop(1,'#040b0944');ctx.fillStyle=shade;ctx.fillRect(0,0,w,h);
  for(let i=0;i<45;i++){let x=((i*197+47)%1200)/1200*w,y=((i*109+11)%630)/630*h;ctx.fillStyle='#c6ffd322';ctx.fillRect(x,y,2,2);}}
 
+// Account and source are retained in history; card artwork has no mode badges.
 const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;canvas.classList.toggle('story',v);background(w,h,v);const p=v?72:54;
  box(p,p,54,54,27,'#24382a');if(avatar){ctx.save();ctx.beginPath();ctx.arc(p+27,p+27,27,0,Math.PI*2);ctx.clip();let s=Math.min(avatar.naturalWidth,avatar.naturalHeight);ctx.drawImage(avatar,(avatar.naturalWidth-s)/2,(avatar.naturalHeight-s)/2,s,s,p,p,54,54);ctx.restore();}else text('М',p+13,p+37,27,'#b0fa69',700);
  text((options.nickname||'МаксOnly').trim().slice(0,24)||'МаксOnly',p+70,p+23,23,'#ecf5ee',700,v?600:580);text('TRADE JOURNAL / CLOSED POSITION',p+70,p+45,10,'#91a799',500);
- if(t.source==='TEST'||t.account==='test'){box(w-p-170,p,170,54,10,'#edcc6b');text('TEST',w-p-141,p+36,27,'#211d0c',800);}
- if(t.account==='demo'){box(w-p-420,p,230,54,10,'#efce77');text('DEMO',w-p-397,p+37,30,'#241b08',800);}
  const top=v?640:155;text('ЗАКРЫТАЯ СДЕЛКА · '+(t.currency||'USD'),p,top,13,'#9bb2a4',600);text(t.pair,p,top+55,v?55:44,'#f0f8f1',700,w-2*p);
  const py=top+80,pw=v?w-2*p:610,ph=v?245:120;box(p,py,pw,ph,18,t.total>0?'#b0fa69':'#bed0c5');text('ПРОФИТ',p+25,py+27,13,'#304423',700);
  text(money(t.total,t.currency),p+22,py+(v?139:84),v?92:65,'#102308',800,pw-45);text('ВКЛЮЧАЯ СУММУ СДЕЛКИ',p+25,py+(v?210:107),v?20:11,'#29421d',600);
@@ -37,7 +36,6 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)
  const pricesY=v?sy+gap*2:sy+gap+61;
  field('ЦЕНА ОТКРЫТИЯ → ЗАКРЫТИЯ',(t.openPrice||'—')+' → '+(t.closePrice||'—'),p,pricesY,w-2*p);
  }
- text(t.source==='MANUAL'?(t.account==='test'?'TEST / ВВЕДЕНО ВРУЧНУЮ':t.account==='demo'?'DEMO / ВВЕДЕНО ВРУЧНУЮ':'ВВЕДЕНО ВРУЧНУЮ'):t.source==='TEST'?'TEST / НЕ РЕАЛЬНАЯ СДЕЛКА':t.account==='demo'?'DEMO / ДЕМОНСТРАЦИОННЫЙ СЧЁТ':'ЗАКРЫТАЯ СДЕЛКА · РЕАЛЬНЫЙ СЧЁТ',p,h-18,v?25:12,'#edcc6b',700);
 
 
 }

@@ -42,7 +42,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data')}={}){
   const url=new URL(req.url,origin),route=url.pathname;
   if(['GET','HEAD'].includes(req.method)&&route.startsWith('/background/')){if(backgroundStore.serve(req,res,dataDir,route.slice(12)))return;throw new ApiError(404,'Фон не найден.');}
   if(req.method==='GET'&&route==='/api/session')return json(res,200,{token,origin,stage:2});
-  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.8.0',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
+  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.8.1',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
   if(req.method==='GET'&&route==='/api/updates')return json(res,200,updates?.status()||{enabled:false,version:require('./package.json').version,busy:false,phase:'disabled',message:'Обновления доступны в установленном Windows-приложении. Открой его через меню «Пуск».'});
   if(req.method==='GET'&&route==='/api/state')return json(res,200,{settings:state.settings,trades:state.trades});
   if(req.method==='GET'&&route==='/events'){
