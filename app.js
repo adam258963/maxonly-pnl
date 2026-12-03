@@ -1,11 +1,13 @@
 'use strict';
 const {FIXTURES}=TradeData;
 const $=id=>document.getElementById(id),canvas=$('card');
-let theme='orbit',avatar=null;
+let theme='orbit',avatar=null,captionPositions={wide:null,story:null},captionBounds=null;
 const background=new BackgroundMedia({onFrame:renderPreview,onError:e=>{$('status').textContent=e.message;}});
 const captionMotion=new CaptionMotion({onFrame:renderPreview});
-function cardOptions(){return {theme,format:$('format').value,nickname:$('nickname').value,caption:$('caption').value,captionAnimation:$('caption-animation').value,avatar,backgroundMedia:background.element};}
-function renderPreview(){PnlCard.render(canvas,FIXTURES[$('fixture').value],{...cardOptions(),captionProgress:captionMotion.progress});}
+function cardOptions(){return {theme,format:$('format').value,nickname:$('nickname').value,caption:$('caption').value,captionAnimation:$('caption-animation').value,captionPositions:{...captionPositions},avatar,backgroundMedia:background.element};}
+function renderPreview(){captionBounds=PnlCard.render(canvas,FIXTURES[$('fixture').value],{...cardOptions(),captionProgress:captionMotion.progress}).caption;captionDrag.update();}
+const captionDrag=new CaptionDrag(canvas,{getBounds:()=>captionBounds,onStart:()=>{captionMotion.stop();renderPreview();},onChange:position=>{captionPositions={...captionPositions,[$('format').value]:position};renderPreview();}});
+$('caption-reset').addEventListener('click',()=>{captionDrag.cancel();captionPositions={...captionPositions,[$('format').value]:null};captionMotion.stop();renderPreview();});
 for(const id of ['caption','caption-animation'])$(id).addEventListener('input',()=>captionMotion.start(cardOptions()));
 $('caption-preview').addEventListener('click',()=>captionMotion.start(cardOptions()));
 function draw(){const t=FIXTURES[$('fixture').value];renderPreview();$('dimensions').textContent=`${canvas.width} × ${canvas.height}`;$('facts').replaceChildren();for(const [a,b] of [['Пара',t.pair],['Профит',PnlCard.signed(t.profit)],['Доходность',PnlCard.percent(t)],['Сумма сделки',PnlCard.money(t.stake)],['Итог',PnlCard.money(t.total)],['Счёт',t.account==='demo'?'TEST / DEMO':'TEST'],['Дата (UTC)',t.closedAt.replace('T',' ').replace('Z','')]]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=a;dd.textContent=b;$('facts').append(dt,dd);}}
