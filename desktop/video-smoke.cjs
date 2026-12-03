@@ -3,7 +3,11 @@
 async function videoSmoke(){
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
  async function until(fn){for(let n=0;n<200;n++){if(fn())return;await wait(100);}throw Error('Video UI timeout: '+document.getElementById('video-status').textContent);}
- const $=id=>document.getElementById(id),downloads=[];
+ const $=id=>document.getElementById(id),downloads=[],blobs=new Map();
+ // connect-src deliberately excludes blob:. Retain the actual generated Blob
+ // instead of weakening app CSP just to fetch it from the test harness.
+ const originalCreateURL=URL.createObjectURL;
+ URL.createObjectURL=function(blob){const url=originalCreateURL.call(URL,blob);blobs.set(url,blob);return url;};
  const originalClick=HTMLAnchorElement.prototype.click;
  HTMLAnchorElement.prototype.click=function(){if(this.download.startsWith('MaxOnly-')){downloads.push({url:this.href,name:this.download});return;}return originalClick.call(this);};
  const results=[];
@@ -16,7 +20,7 @@ async function videoSmoke(){
    const snapshot={...settings,...captionOptions(),avatar,backgroundMedia:background.element};
    $('video-duration').value='source';$('download-video').click();await until(()=>!videoExport.busy);
    const saved=downloads.at(-1);if(downloads.length!==results.length+1||!saved)throw Error('No video download: '+$('video-status').textContent);
-   const blob=await(await fetch(saved.url)).blob(),head=new Uint8Array(await blob.slice(0,16).arrayBuffer());
+   const blob=blobs.get(saved.url),head=new Uint8Array(await blob.slice(0,16).arrayBuffer());
    const mp4=String.fromCharCode(...head.slice(4,8))==='ftyp',webm=head[0]===0x1a&&head[1]===0x45&&head[2]===0xdf&&head[3]===0xa3;
    if(!mp4&&!webm||blob.size<10000||!saved.name.endsWith(mp4?'.mp4':'.webm'))throw Error('Downloaded file is not a correctly named encoded video');
    const decoded=document.createElement('video');decoded.muted=true;decoded.playsInline=true;
@@ -38,6 +42,6 @@ async function videoSmoke(){
    }finally{decoded.pause();decoded.removeAttribute('src');decoded.load();}
   }
   return results;
- }finally{HTMLAnchorElement.prototype.click=originalClick;}
+ }finally{HTMLAnchorElement.prototype.click=originalClick;URL.createObjectURL=originalCreateURL;}
 }
 module.exports={videoSmoke};
