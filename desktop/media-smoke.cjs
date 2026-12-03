@@ -7,6 +7,15 @@ async function mediaSmoke(fixture){
  const pngCanvas=document.createElement('canvas');pngCanvas.width=320;pngCanvas.height=180;const pc=pngCanvas.getContext('2d');pc.fillStyle='#ff0000';pc.fillRect(0,0,320,180);const blob=await new Promise(r=>pngCanvas.toBlob(r));
  await upload(new File([blob],'test-background.png',{type:'image/png'}));
  const card=document.getElementById('card');const pixel=card.getContext('2d').getImageData(1180,350,1,1).data;if(pixel[0]<=pixel[1]*2)throw Error('Image did not reach card background');
+ const caption=document.getElementById('caption');caption.value='Мой план — мой результат';caption.dispatchEvent(new Event('input'));
+ if(captionMotion.progress!==0)throw Error('Caption animation did not start');
+ const hiddenCaption=card.toDataURL();const png=document.createElement('canvas');PnlCard.render(png,selected,{...settings,...captionOptions(),backgroundMedia:background.element});const exportedCaption=png.toDataURL();
+ if(hiddenCaption===exportedCaption)throw Error('PNG must include full caption during fade');
+ await until(()=>captionMotion.progress===1);if(card.toDataURL()!==exportedCaption)throw Error('Caption preview and full PNG differ');
+ document.getElementById('settings-form').requestSubmit();await until(()=>!captionDirty);
+ if((await(await fetch('/api/state')).json()).settings.caption!==caption.value)throw Error('Caption was not saved');
+ document.getElementById('caption-preview').click();if(captionMotion.progress!==0)throw Error('Caption replay failed');await until(()=>captionMotion.progress===1);
+ document.getElementById('caption-animation').value='none';document.getElementById('caption-animation').dispatchEvent(new Event('input'));if(captionMotion.frame!==null||captionMotion.progress!==1)throw Error('Static caption should not animate');
  const bytes=Uint8Array.from(atob(fixture.webm),c=>c.charCodeAt(0));await upload(new File([bytes],'test-background.webm',{type:'video/webm'}));
  if(!background.element?.muted||!background.element.loop)throw Error('Video must be muted and looped');
  const first=card.toDataURL();await wait(650);const second=card.toDataURL();if(first===second)throw Error('Video card is not animated');

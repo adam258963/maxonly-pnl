@@ -36,8 +36,19 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)
  const pricesY=v?sy+gap*2:sy+gap+61;
  field('ЦЕНА ОТКРЫТИЯ → ЗАКРЫТИЯ',(t.openPrice||'—')+' → '+(t.closePrice||'—'),p,pricesY,w-2*p);
  }
-
-
+ const caption=typeof options.caption==='string'?options.caption.trim().replace(/\s+/g,' ').slice(0,120):'';
+ if(caption){
+  const progress=options.captionAnimation==='none'||!Number.isFinite(options.captionProgress)?1:Math.max(0,Math.min(1,options.captionProgress));
+  if(progress>0){
+   const max=w-2*p,size=v?38:t.source==='MANUAL'?27:20,height=Math.round(size*1.25);
+   const chars=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(caption)].map(x=>x.segment):Array.from(caption);
+   function wrap(fontSize){ctx.font=`600 ${fontSize}px Arial, sans-serif`;const lines=[];let row='';for(const char of chars){if(row&&ctx.measureText(row+char).width>max){const space=row.lastIndexOf(' ');if(space>0){lines.push(row.slice(0,space));row=row.slice(space+1)+char;}else{lines.push(row);row=char;}}else row+=char;}if(row)lines.push(row.trim());return lines;}
+   let fontSize=size,lines=wrap(fontSize);while(lines.length>2&&fontSize>12)lines=wrap(--fontSize);
+   const bottom=v?h-180:t.source==='MANUAL'?h-65:h-14,top=bottom-(lines.length-1)*height;
+   ctx.save();ctx.globalAlpha=progress;ctx.shadowColor='rgba(0,0,0,0.9)';ctx.shadowBlur=v?12:6;ctx.shadowOffsetY=2;
+   lines.forEach((value,i)=>text(value,p,top+i*height+(1-progress)*(v?20:8),fontSize,'#f0f8f1',600,max));ctx.restore();
+  }
+ }
 }
 window.PnlCard={render:renderCard,money,signed,percent};
 })();

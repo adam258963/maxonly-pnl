@@ -18,7 +18,7 @@ const fs=require('node:fs'),path=require('node:path');
    try{
     const h=await(await fetch('http://127.0.0.1:3210/api/health',{signal:AbortSignal.timeout(1000)})).json();
     if(h.version!==require('../package.json').version)throw Error('Wrong app version');
-    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js']){
+    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js']){
      const r=await fetch('http://127.0.0.1:3210'+page);if(!r.ok)throw Error('Missing '+page);
     }
     ok=true;break;
@@ -65,7 +65,7 @@ const fs=require('node:fs'),path=require('node:path');
    fs.writeFileSync(path.join('dist','manual-smoke.png'),Buffer.from(ui.png.split(',')[1],'base64'));
    const media=await evaluate('('+require('./media-smoke.cjs').mediaSmoke.toString()+')('+JSON.stringify(require('../test/media-fixture.json'))+')',30000);
    fs.writeFileSync(path.join('dist','media-smoke.png'),Buffer.from(media.png.split(',')[1],'base64'));
-   console.log('Custom background image, silent looping video, PNG snapshot, story size and switching verified.');
+   console.log('Custom background image, silent looping video, caption fade/replay/static mode, full-caption PNG, saved caption, story size and switching verified.');
    console.log('Windows renderer: visible update button, manual TEST form, expiration, saved history and PNG verified.');
   }finally{ws.close();}
   const {token}=await(await fetch('http://127.0.0.1:3210/api/session')).json();
