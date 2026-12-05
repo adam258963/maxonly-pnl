@@ -31,7 +31,7 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)
  field('СУММА СДЕЛКИ',money(t.stake,t.currency),p,sy,col-30);
  const expiry=t.expiration&&/^([SMHD])(\d+)$/.exec(t.expiration);
  field('ЭКСПИРАЦИЯ',expiry?expiry[2]+' '+({S:'сек.',M:'мин.',H:'ч.',D:'дн.'}[expiry[1]]):'—',p+col,sy,col-30);
- if(t.source!=='MANUAL'){
+ if(!['MANUAL','SCREENSHOT'].includes(t.source)){
  field(t.source==='POCKET_HISTORY'?'ОТКРЫТИЕ · POCKET':'ОТКРЫТИЕ · UTC',t.openedAt?t.openedAt.replace('T','  ').replace('Z',''):'—',p,sy+gap,col-30);
  field(t.source==='POCKET_HISTORY'?'ЗАКРЫТИЕ · POCKET':'ЗАКРЫТИЕ · UTC',t.closedAt.replace('T','  ').replace('Z',''),p+col,sy+gap,col-30);
  const pricesY=v?sy+gap*2:sy+gap+61;
@@ -42,11 +42,11 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)
  const caption=typeof options.caption==='string'?options.caption.trim().replace(/\s+/g,' ').slice(0,120):'';
  if(caption&&layer!=='foreground'){
   const progress=options.captionAnimation==='none'||!Number.isFinite(options.captionProgress)?1:Math.max(0,Math.min(1,options.captionProgress));
-   const max=w-2*p,size=v?38:t.source==='MANUAL'?27:20,height=Math.round(size*1.25);
+   const max=w-2*p,size=v?38:['MANUAL','SCREENSHOT'].includes(t.source)?27:20,height=Math.round(size*1.25);
    const chars=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(caption)].map(x=>x.segment):Array.from(caption);
    function wrap(fontSize){ctx.font=`600 ${fontSize}px Arial, sans-serif`;const lines=[];let row='';for(const char of chars){if(row&&ctx.measureText(row+char).width>max){const space=row.lastIndexOf(' ');if(space>0){lines.push(row.slice(0,space));row=row.slice(space+1)+char;}else{lines.push(row);row=char;}}else row+=char;}if(row)lines.push(row.trim());return lines;}
    let fontSize=size,lines=wrap(fontSize);while(lines.length>2&&fontSize>12)lines=wrap(--fontSize);
-   const bottom=v?h-180:t.source==='MANUAL'?h-65:h-14,top=bottom-(lines.length-1)*height;
+   const bottom=v?h-180:['MANUAL','SCREENSHOT'].includes(t.source)?h-65:h-14,top=bottom-(lines.length-1)*height;
    const width=Math.max(...lines.map(value=>ctx.measureText(value).width)),blockHeight=(lines.length-1)*height+fontSize*1.3,margin=16;
    const position=options.captionPositions?.[v?'story':'wide'];
    const x=Math.max(margin,Math.min(w-margin-width,Number.isFinite(position?.x)?position.x*w:p));

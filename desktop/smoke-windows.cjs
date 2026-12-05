@@ -18,7 +18,7 @@ const fs=require('node:fs'),path=require('node:path');
    try{
     const h=await(await fetch('http://127.0.0.1:3210/api/health',{signal:AbortSignal.timeout(1000)})).json();
     if(h.version!==require('../package.json').version)throw Error('Wrong app version');
-    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js']){
+    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js','/screenshot-import.js']){
      const r=await fetch('http://127.0.0.1:3210'+page);if(!r.ok)throw Error('Missing '+page);
     }
     ok=true;break;
@@ -80,6 +80,9 @@ const fs=require('node:fs'),path=require('node:path');
     const peak=audioHelpers.rms(pcm,.45);if(peak<3000||audioHelpers.rms(pcm,.1)>200||Math.abs(pcm.length/16000-1)>.1)throw Error('Exported audio is silent, out of sync, or has wrong duration');
     console.log('Audio export verified: enabled by default, AAC audio decodes, 2x tempo stays aligned, mute removes audio, MP4 player has sound controls. RMS='+peak.toFixed(1));
    }finally{fs.rmSync(audioDir,{recursive:true,force:true});}
+   const screenshots=await evaluate('('+require('./screenshot-smoke.cjs').screenshotSmoke.toString()+')('+JSON.stringify(require('../test/screenshot-fixtures.json'))+')',90000);
+   fs.writeFileSync(path.join('dist','screenshot-smoke.png'),Buffer.from(screenshots.png.split(',')[1],'base64'));
+   console.log('Screenshot import verified: offline bundled OCR, compact PNG, Russian vertical JPEG, gross payout, multiple trades, crop, duplicate prevention, explicit mode, selected card and separate history.');
    console.log('Windows renderer: visible update button, manual TEST form, expiration, saved history and PNG verified.');
   }finally{ws.close();}
   const {token}=await(await fetch('http://127.0.0.1:3210/api/session')).json();

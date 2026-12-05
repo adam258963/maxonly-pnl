@@ -7,7 +7,7 @@ module.exports={
  appId:'com.maxonly.pnlstudio',productName:'MaxOnly PnL Studio',
  directories:{output:'dist'},
  files:['THIRD_PARTY.md','*.js','*.cjs','*.html','*.css','package.json','desktop/main.cjs','desktop/pocket.cjs','desktop/updates.cjs','desktop/icon.png','!data/**','!test/**','!dist/**'],
- asar:true,asarUnpack:['node_modules/ffmpeg-static/**'],
+ asar:true,asarUnpack:['node_modules/**','screenshot-worker.cjs','screenshot-parser.cjs'],
  win:{target:['nsis'],executableName:'MaxOnly-PnL',signAndEditExecutable:false},
  nsis:{oneClick:true,perMachine:false,deleteAppDataOnUninstall:false,createDesktopShortcut:true,createStartMenuShortcut:true,artifactName:'MaxOnly-PnL-Setup-${version}.${ext}'},
  publish:[{provider:'github',owner,repo:name,releaseType:'draft'}]

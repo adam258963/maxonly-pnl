@@ -6,6 +6,7 @@ const {randomBytes}=require('node:crypto');
 const {validateTrade}=require('./trade.js');
 const backgroundStore=require('./background-store.cjs');
 const {createVideoRenderer}=require('./video-renderer.cjs');
+const {createScreenshotOcr,LIMIT:SCREENSHOT_LIMIT}=require('./screenshot-ocr.cjs');
 const DEFAULT_SETTINGS={theme:'orbit',format:'wide',nickname:'МаксOnly',avatarVersion:0,autoShow:true,caption:'',captionAnimation:'fade',captionPositions:{wide:null,story:null}};
 class ApiError extends Error{constructor(status,message){super(message);this.status=status;}}
 function settingsFor(input,previous=DEFAULT_SETTINGS){
@@ -33,6 +34,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data'),videoBinary}={
  }
  function commit(next){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(next,null,2),{mode:0o600});fs.renameSync(tmp,file);state=next;}
  const videos=createVideoRenderer({dataDir,...(videoBinary?{binary:videoBinary}:{})});
+ const screenshots=createScreenshotOcr();
  let pocket=null,updates=null;
  const clients=new Set(),events=[];let sequence=0;const instance=randomBytes(8).toString('hex');
  function emit(trade){const event={id:`${instance}:${++sequence}`,trade,settings:{...state.settings}};events.push(event);if(events.length>500)events.shift();const wire=`id: ${event.id}\nevent: trade\ndata: ${JSON.stringify(event)}\n\n`;for(const res of clients){if(!res.write(wire)){res.end();clients.delete(res);}}return event;}
@@ -40,18 +42,20 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data'),videoBinary}={
  function json(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));}
  async function body(req,limit=16384){const chunks=[];let size=0;for await(const b of req){size+=b.length;if(size>limit)throw new ApiError(413,'Слишком большой запрос.');chunks.push(b);}return Buffer.concat(chunks);}
  async function jsonBody(req,limit){if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))throw new ApiError(415,'Нужен Content-Type: application/json');try{return JSON.parse((await body(req,limit)).toString('utf8'));}catch(e){if(e instanceof ApiError)throw e;throw new ApiError(400,'Некорректный JSON.');}}
- const assets={'/video-export.js':'video-export.js','/caption-drag.js':'caption-drag.js','/caption-motion.js':'caption-motion.js','/background-media.js':'background-media.js','/updates-ui.js':'updates-ui.js','/stats.js':'stats.js','/overlay-diagnostic.js':'overlay-diagnostic.js','/':'panel.html','/panel.html':'panel.html','/panel.js':'panel.js','/panel.css':'panel.css','/overlay.html':'overlay.html','/overlay.js':'overlay.js','/overlay.css':'overlay.css','/overlay-queue.js':'overlay-queue.js','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/card.js':'card.js','/trade.js':'trade.js'};
+ const assets={'/screenshot-import.js':'screenshot-import.js','/video-export.js':'video-export.js','/caption-drag.js':'caption-drag.js','/caption-motion.js':'caption-motion.js','/background-media.js':'background-media.js','/updates-ui.js':'updates-ui.js','/stats.js':'stats.js','/overlay-diagnostic.js':'overlay-diagnostic.js','/':'panel.html','/panel.html':'panel.html','/panel.js':'panel.js','/panel.css':'panel.css','/overlay.html':'overlay.html','/overlay.js':'overlay.js','/overlay.css':'overlay.css','/overlay-queue.js':'overlay-queue.js','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/card.js':'card.js','/trade.js':'trade.js'};
  async function handler(req,res){try{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if(req.headers.host!==`127.0.0.1:${port}`)throw new ApiError(403,'Открывайте сервер через '+origin);
   if(req.headers.origin&&req.headers.origin!==origin)throw new ApiError(403,'Чужой Origin запрещён.');
   if(req.headers['sec-fetch-site']==='cross-site')throw new ApiError(403,'Чужой сайт запрещён.');
   const url=new URL(req.url,origin),route=url.pathname;
+  const screenshotRoute=/^\/screenshot\/([a-f0-9-]{36})(?:\/(cancel))?$/.exec(route);
+  if(req.method==='GET'&&screenshotRoute&&!screenshotRoute[2])return json(res,200,screenshots.get(screenshotRoute[1]));
   if(['GET','HEAD'].includes(req.method)&&route.startsWith('/background/')){if(backgroundStore.serve(req,res,dataDir,route.slice(12)))return;throw new ApiError(404,'Фон не найден.');}
   const videoRoute=/^\/video-export\/([a-f0-9-]{36})(?:\/(video\.mp4|cancel))?$/.exec(route);
   if(videoRoute&&['GET','HEAD'].includes(req.method)){if(videoRoute[2]==='video.mp4')return videos.serve(req,res,videoRoute[1]);if(!videoRoute[2]&&req.method==='GET')return json(res,200,videos.get(videoRoute[1]));}
   if(req.method==='GET'&&route==='/api/session')return json(res,200,{token,origin,stage:2});
-  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.9.1',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
+  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.10.0',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
   if(req.method==='GET'&&route==='/api/updates')return json(res,200,updates?.status()||{enabled:false,version:require('./package.json').version,busy:false,phase:'disabled',message:'Обновления доступны в установленном Windows-приложении. Открой его через меню «Пуск».'});
   if(req.method==='GET'&&route==='/api/state')return json(res,200,{settings:state.settings,trades:state.trades});
   if(req.method==='GET'&&route==='/events'){
@@ -61,6 +65,20 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data'),videoBinary}={
   }
   if(req.method==='POST'){
    if(req.headers['x-pnl-token']!==token)throw new ApiError(403,'Нет локального ключа. Обновите панель после перезапуска сервера.');
+   if(route==='/screenshot/recognize'){
+    if(req.headers['content-type']!=='image/png')throw new ApiError(415,'Нужно изображение PNG.');
+    return json(res,202,screenshots.start(await body(req,SCREENSHOT_LIMIT)));
+   }
+   if(screenshotRoute?.[2]==='cancel')return json(res,200,await screenshots.cancel(screenshotRoute[1]));
+   if(route==='/screenshot-trade'){
+    const input=await jsonBody(req),job=screenshots.completed(input?.jobId);
+    if(!Number.isInteger(input.index)||input.index<0||input.index>=job.result.drafts.length)throw new ApiError(400,'Выбери распознанную сделку.');
+    const id='SHOT-'+job.hash+'-'+input.index,old=state.trades.find(t=>t.id===id);
+    let trade;try{trade=validateTrade({id,source:'SCREENSHOT',status:'closed',closedAt:old?.closedAt||new Date().toISOString(),account:input.account,pair:input.pair,currency:input.currency,stake:input.stake,total:input.total,profit:input.total-input.stake,...(input.expiration===undefined?{}:{expiration:input.expiration})});}catch(e){throw new ApiError(400,e.message);}
+    if(old){if(JSON.stringify(old)!==JSON.stringify(trade))throw new ApiError(409,'Эта сделка со скриншота уже сохранена с другими данными. Выбери её в истории.');return json(res,200,{duplicate:true,trade:old});}
+    if(state.trades.length>=5000)throw new ApiError(409,'История заполнена: лимит 5000 сделок.');
+    commit({...state,trades:[...state.trades,trade]});if(state.settings.autoShow)emit(trade);for(const client of clients)client.write('event: history\ndata: {}\n\n');return json(res,201,{duplicate:false,trade});
+   }
    if(route==='/video-export')return json(res,202,videos.start(await jsonBody(req,32*1024*1024)));
    if(videoRoute?.[2]==='cancel')return json(res,200,await videos.cancel(videoRoute[1]));
    if(route==='/updates/check'){if(!updates)throw new ApiError(409,'Открой установленное Windows-приложение.');await jsonBody(req);Promise.resolve(updates.check()).catch(()=>{});return json(res,202,updates.status());}
@@ -99,7 +117,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data'),videoBinary}={
   throw new ApiError(req.method==='GET'?404:405,'Маршрут или метод не поддерживается.');
  }catch(e){if(!res.headersSent)json(res,e.status||500,{error:e.status?e.message:'Ошибка сервера. Проверьте доступ к папке data.'});else res.end();if(!e.status)console.error(e.message);}}
  const server=http.createServer(handler);server.requestTimeout=120000;server.headersTimeout=10000;
- function close(){videos.dispose();clearInterval(heartbeat);for(const res of clients)res.end();clients.clear();server.close();}
+ function close(){videos.dispose();screenshots.dispose();clearInterval(heartbeat);for(const res of clients)res.end();clients.clear();server.close();}
  function ingestPocket(input,{live=false}={}){
   if(!['POCKET','POCKET_HISTORY'].includes(input.source))throw Error('Ожидалась сделка Pocket.');
   const trade=validateTrade(input),old=state.trades.find(t=>t.id===trade.id);
