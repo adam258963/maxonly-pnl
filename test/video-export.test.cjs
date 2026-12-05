@@ -48,3 +48,27 @@ test('native static background and caption fade encode, and cancellation permits
   const job=renderer.start(input),done=await finished(renderer,job.id);assert.equal(done.status,'done',done.error);assert.equal(done.percent,100);
  }finally{renderer.dispose();fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('export preserves timed audio at every speed, repeats it with the background, and supports muting',async()=>{
+ const {makeAudioFixture,hasAudio,decodeAudio,rms}=require('./audio-fixture.cjs');
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pnl-video-audio-')),app=createApp({port:34187,dataDir:dir});await new Promise(r=>app.server.listen(34187,'127.0.0.1',r));
+ try{
+  const {token}=await(await fetch(app.origin+'/api/session')).json(),bg=backgrounds.save(dir,makeAudioFixture(ffmpegPath(),dir),'video/mp4');
+  const post=data=>fetch(app.origin+'/video-export',{method:'POST',headers:{'Content-Type':'application/json','X-Pnl-Token':token},body:JSON.stringify(data)});
+  const input={...fixture(),backgroundId:bg.id,background:null};
+  for(const keepAudio of [null,'false',1,{}])assert.equal((await post({...input,keepAudio})).status,400);
+  async function render(extra){
+   const response=await post({...input,...extra});assert.equal(response.status,202);const job=await response.json();let state;
+   for(let n=0;n<400;n++){state=await(await fetch(app.origin+'/video-export/'+job.id)).json();if(state.status!=='rendering')break;await new Promise(r=>setTimeout(r,50));}
+   assert.equal(state.status,'done',state.error);return Buffer.from(await(await fetch(app.origin+state.url)).arrayBuffer());
+  }
+  for(const speed of [0.5,1,1.5,2]){
+   const bytes=await render({speed,seconds:2/speed}),out=path.join(dir,'speed-'+speed+'.mp4');assert(hasAudio(bytes),'Audio should be retained by default');fs.writeFileSync(out,bytes);
+   const samples=decodeAudio(ffmpegPath(),out);assert(Math.abs(samples.length/16000-2/speed)<.1,'Audio duration follows video');
+   assert(rms(samples,.2/speed)<200,'Leading silence retained');assert(rms(samples,.9/speed)>3000,'Tone remains aligned at speed '+speed);assert(rms(samples,1.8/speed)<200,'Trailing silence retained');
+  }
+  const looped=await render({speed:1,seconds:3.5,keepAudio:true}),loopFile=path.join(dir,'loop.mp4');fs.writeFileSync(loopFile,looped);const samples=decodeAudio(ffmpegPath(),loopFile);
+  assert(rms(samples,.9)>3000);assert(rms(samples,2.9)>3000,'Sound repeats with the video loop');assert(rms(samples,2.2)<200,'Loop gap stays silent');
+  assert(!hasAudio(await render({speed:1,seconds:2,keepAudio:false})),'Unchecked option removes the audio track');
+ }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
+});

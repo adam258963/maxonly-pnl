@@ -16,6 +16,7 @@ function png(value,width,height){
 }
 function validate(input,dataDir){
  if(!input||![[1200,630],[1080,1920]].some(([w,h])=>input.width===w&&input.height===h)||!SPEEDS.includes(input.speed)||!Number.isFinite(input.seconds)||input.seconds<0.05||input.seconds>MAX_SECONDS||!['none','fade'].includes(input.captionAnimation))throw bad('Проверь размер, скорость и длительность ролика (до 10 минут).');
+ if(input.keepAudio!==undefined&&typeof input.keepAudio!=='boolean')throw bad('Некорректная настройка звука.');
  const {width,height}=input,layers={foreground:png(input.foreground,width,height),caption:png(input.caption,width,height)};
  let source=null;
  if(input.backgroundId!==null&&input.backgroundId!==undefined){
@@ -26,10 +27,10 @@ function validate(input,dataDir){
   if(!detect(head)?.startsWith('video/'))throw bad('Нужен сохранённый MP4 или WebM.');
  }else layers.background=png(input.background,width,height);
  const offset=Number(input.captionOffset??0);if(!Number.isFinite(offset)||offset<0||offset>20)throw bad('Некорректное положение подписи.');
- return {width,height,seconds:input.seconds,speed:input.speed,captionAnimation:input.captionAnimation,captionOffset:offset,layers,source};
+ return {width,height,seconds:input.seconds,speed:input.speed,keepAudio:input.keepAudio??true,captionAnimation:input.captionAnimation,captionOffset:offset,layers,source};
 }
 function argumentsFor(job,dir){
- const {width:w,height:h,speed,seconds,source,captionAnimation,captionOffset}=job;
+ const {width:w,height:h,speed,seconds,source,keepAudio,captionAnimation,captionOffset}=job;
  const args=['-hide_banner','-nostdin','-loglevel','error','-y','-filter_complex_threads','1'];
  if(source)args.push('-stream_loop','-1','-protocol_whitelist','file,pipe','-i',source);
  else args.push('-loop','1','-framerate','30','-i',path.join(dir,'background.png'));
@@ -40,7 +41,12 @@ function argumentsFor(job,dir){
   filters.push('[2:v]format=rgba,fade=t=in:st=0.2:d=1:alpha=1[caption]');
   filters.push(`[base][caption]overlay=x=0:y='${captionOffset}*pow(1-clip(t-0.2,0,1),3)':format=auto,format=yuv420p[out]`);
  }else filters.push('[base][2:v]overlay=0:0:format=auto,format=yuv420p[out]');
- args.push('-filter_complex',filters.join(';'),'-map','[out]','-an','-t',String(seconds),'-c:v','libx264','-preset','veryfast','-crf','20','-threads','2','-pix_fmt','yuv420p','-r','30','-g','30','-movflags','+faststart','-video_track_timescale','90000','-progress','pipe:1','-nostats',path.join(dir,'video.mp4'));
+ args.push('-filter_complex',filters.join(';'),'-map','[out]');
+ // Optional mapping keeps videos without audio valid. Pad timeline gaps before
+ // tempo adjustment; the output -t bounds both audio and the looping video.
+ if(source&&keepAudio)args.push('-map','0:a:0?','-af',`aresample=async=1:first_pts=0,atempo=${speed},apad`,'-c:a','aac','-b:a','192k','-ar','48000');
+ else args.push('-an');
+ args.push('-t',String(seconds),'-c:v','libx264','-preset','veryfast','-crf','20','-threads','2','-pix_fmt','yuv420p','-r','30','-g','30','-movflags','+faststart','-video_track_timescale','90000','-progress','pipe:1','-nostats',path.join(dir,'video.mp4'));
  return args;
 }
 function createVideoRenderer({dataDir,binary=ffmpegPath()}={}){

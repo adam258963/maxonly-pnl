@@ -68,6 +68,18 @@ const fs=require('node:fs'),path=require('node:path');
    console.log('Custom background image, silent looping video, caption fade/replay/static mode, drag/reset, full-caption PNG, separate saved positions, story size and switching verified.');
    const videos=await evaluate('('+require('./video-smoke.cjs').videoSmoke.toString()+')()',60000);
    console.log('Video export verified: '+JSON.stringify(videos));
+   const audioHelpers=require('../test/audio-fixture.cjs'),audioDir=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'pnl-audio-smoke-'));
+   try{
+    const binary=path.join(root,'resources/app.asar.unpacked/node_modules/ffmpeg-static/ffmpeg.exe');
+    const fixture=audioHelpers.makeAudioFixture(binary,audioDir);
+    const exports=await evaluate('('+require('./audio-smoke.cjs').audioSmoke.toString()+')('+JSON.stringify(fixture.toString('base64'))+')',60000);
+    const sound=Buffer.from(await(await fetch('http://127.0.0.1:3210'+exports.withAudio)).arrayBuffer());
+    const muted=Buffer.from(await(await fetch('http://127.0.0.1:3210'+exports.muted)).arrayBuffer());
+    if(!audioHelpers.hasAudio(sound)||audioHelpers.hasAudio(muted))throw Error('Audio checkbox did not control the exported track');
+    const file=path.join(audioDir,'export.mp4');fs.writeFileSync(file,sound);const pcm=audioHelpers.decodeAudio(binary,file);
+    const peak=audioHelpers.rms(pcm,.45);if(peak<3000||audioHelpers.rms(pcm,.1)>200||Math.abs(pcm.length/16000-1)>.1)throw Error('Exported audio is silent, out of sync, or has wrong duration');
+    console.log('Audio export verified: enabled by default, AAC audio decodes, 2x tempo stays aligned, mute removes audio, MP4 player has sound controls. RMS='+peak.toFixed(1));
+   }finally{fs.rmSync(audioDir,{recursive:true,force:true});}
    console.log('Windows renderer: visible update button, manual TEST form, expiration, saved history and PNG verified.');
   }finally{ws.close();}
   const {token}=await(await fetch('http://127.0.0.1:3210/api/session')).json();

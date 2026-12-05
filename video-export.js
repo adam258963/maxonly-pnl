@@ -14,7 +14,7 @@
   const result=await response.json();if(!response.ok)throw Error(result.error||'Ошибка экспорта видео.');return result;
  }
  function pause(ms,signal){return new Promise((resolve,reject)=>{const done=()=>{signal?.removeEventListener('abort',cancel);resolve();},cancel=()=>{clearTimeout(timer);signal?.removeEventListener('abort',cancel);reject(aborted());};const timer=setTimeout(done,ms);signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();});}
- async function exportCard({trade,options,duration='source',speed=1,signal,onProgress=()=>{}}){
+ async function exportCard({trade,options,duration='source',speed=1,keepAudio=true,signal,onProgress=()=>{}}){
   if(signal?.aborted)throw aborted();
   if(location.protocol==='file:')throw Error('Для MP4 открой генератор через приложение или локальную панель.');
   const media=options.backgroundMedia,isVideo=options.theme==='custom'&&media?.tagName==='VIDEO';
@@ -26,7 +26,7 @@
   if(isVideo){const url=new URL(media.currentSrc||media.src,location.href),m=/^\/background\/([a-f0-9]{64})$/.exec(url.pathname);if(url.origin!==location.origin||!m)throw Error('Сначала загрузи видеофон в приложение.');backgroundId=m[1];}
   else background=render('background').png;
   const width=canvas.width,height=canvas.height,captionOffset=caption.box?Math.max(0,Math.min(height>1000?20:8,height-16-caption.box.y-caption.box.height)):0;
-  const payload={width,height,seconds,speed,foreground,caption:caption.png,backgroundId,background,captionAnimation:options.captionAnimation==='none'?'none':'fade',captionOffset};
+  const payload={width,height,seconds,speed,keepAudio,foreground,caption:caption.png,backgroundId,background,captionAnimation:options.captionAnimation==='none'?'none':'fade',captionOffset};
   let id=null,token=null,completed=false;
   try{
    ({token}=await request('/api/session',{signal}));
@@ -36,7 +36,7 @@
    while(true){
     if(signal?.aborted)throw aborted();
     onProgress({percent:job.percent,seconds,elapsed:job.percent/100*seconds});
-    if(job.status==='done'){completed=true;return {url:job.url,extension:'mp4',mimeType:'video/mp4',width,height,seconds};}
+    if(job.status==='done'){completed=true;return {url:job.url,extension:'mp4',mimeType:'video/mp4',width,height,seconds,keepAudio:isVideo&&keepAudio};}
     if(job.status==='cancelled')throw aborted();if(job.status==='failed')throw Error(job.error);
     await pause(300,signal);job=await request('/video-export/'+id,{signal});
    }
@@ -45,19 +45,19 @@
  class VideoExportControl{
   constructor({getInput,available=true}){
    this.getInput=getInput;this.available=available;this.busy=false;this.controller=null;
-   for(const [key,id] of Object.entries({button:'download-video',duration:'video-duration',speed:'video-speed',cancel:'cancel-video',progress:'video-progress',status:'video-status',preview:'export-preview'}))this[key]=document.getElementById(id);
+   for(const [key,id] of Object.entries({button:'download-video',duration:'video-duration',speed:'video-speed',audio:'video-audio',cancel:'cancel-video',progress:'video-progress',status:'video-status',preview:'export-preview'}))this[key]=document.getElementById(id);
    this.button.addEventListener('click',()=>this.run());this.cancel.addEventListener('click',()=>this.controller?.abort());this.update();
   }
   setAvailable(value){this.available=value;this.update();}
-  update(){this.button.disabled=this.busy||!this.available;this.duration.disabled=this.busy;this.speed.disabled=this.busy;this.cancel.hidden=!this.busy;}
+  update(){this.button.disabled=this.busy||!this.available;this.duration.disabled=this.busy;this.speed.disabled=this.busy;this.audio.disabled=this.busy;this.cancel.hidden=!this.busy;}
   async run(){
    if(this.busy||!this.available)return;
    this.busy=true;this.controller=new AbortController();this.progress.hidden=false;this.progress.value=0;this.status.textContent='Подготавливаю MP4…';this.update();
    try{
-    const output=await exportCard({...this.getInput(),duration:this.duration.value,speed:Number(this.speed.value),signal:this.controller.signal,onProgress:p=>{this.progress.value=p.percent;this.status.textContent=`Собираю MP4: ${Math.floor(p.percent)}% · длина ролика ${p.seconds.toFixed(1)} сек.`;}});
+    const output=await exportCard({...this.getInput(),duration:this.duration.value,speed:Number(this.speed.value),keepAudio:this.audio.checked,signal:this.controller.signal,onProgress:p=>{this.progress.value=p.percent;this.status.textContent=`Собираю MP4: ${Math.floor(p.percent)}% · длина ролика ${p.seconds.toFixed(1)} сек.`;}});
     const a=document.createElement('a');a.href=output.url;a.download=`MaxOnly-${output.width}x${output.height}-${Date.now()}.mp4`;a.click();
     this.preview.src=output.url;this.preview.hidden=false;this.preview.load();
-    this.status.textContent=`MP4 готов · ${output.width} × ${output.height} · ${output.seconds.toFixed(1)} сек. · без звука. Ниже можно посмотреть и перемотать.`;
+    this.status.textContent=`MP4 готов · ${output.width} × ${output.height} · ${output.seconds.toFixed(1)} сек. ${output.keepAudio?'Звук добавлен, если он есть в исходнике.':'Без звука.'} Ниже можно посмотреть и перемотать.`;
    }catch(e){this.status.textContent=e.name==='AbortError'?'Экспорт отменён.':e.message;}
    finally{this.busy=false;this.controller=null;this.progress.hidden=true;this.update();}
   }

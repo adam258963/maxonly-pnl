@@ -1,6 +1,6 @@
 {
   "name": "pocket-pnl-card",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "private": true,
   "description": "Closed-trade cards, local OBS overlay and desktop updates",
   "scripts": {
