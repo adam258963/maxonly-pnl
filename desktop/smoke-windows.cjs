@@ -18,7 +18,7 @@ const fs=require('node:fs'),path=require('node:path');
    try{
     const h=await(await fetch('http://127.0.0.1:3210/api/health',{signal:AbortSignal.timeout(1000)})).json();
     if(h.version!==require('../package.json').version)throw Error('Wrong app version');
-    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js','/screenshot-import.js']){
+    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js','/screenshot-import.js','/studio-ui.js']){
      const r=await fetch('http://127.0.0.1:3210'+page);if(!r.ok)throw Error('Missing '+page);
     }
     ok=true;break;
@@ -48,6 +48,7 @@ const fs=require('node:fs'),path=require('node:path');
     for(let n=0;n<40&&document.getElementById('connection')?.textContent!=='СЕРВЕР ПОДКЛЮЧЁН';n++)await wait(100);
     const button=document.getElementById('check-updates');
     if(!button||!button.getClientRects().length)throw Error('Visible updater button missing');
+    StudioUI.source('manual');
     document.getElementById('manual-account').value='test';
     document.getElementById('manual-pair').value='EUR/USD OTC';
     document.getElementById('manual-stake').value='100';
@@ -63,6 +64,7 @@ const fs=require('node:fs'),path=require('node:path');
    })()`);
    if(ui.width!==1200||ui.height!==630||!ui.version.includes(require('../package.json').version))throw Error('Wrong UI version or card size');
    fs.writeFileSync(path.join('dist','manual-smoke.png'),Buffer.from(ui.png.split(',')[1],'base64'));
+   console.log('Studio navigation verified: '+JSON.stringify(await evaluate('('+require('./studio-smoke.cjs').studioSmoke.toString()+')()')));
    const media=await evaluate('('+require('./media-smoke.cjs').mediaSmoke.toString()+')('+JSON.stringify(require('../test/media-fixture.json'))+')',30000);
    fs.writeFileSync(path.join('dist','media-smoke.png'),Buffer.from(media.png.split(',')[1],'base64'));
    console.log('Custom background image, silent looping video, caption fade/replay/static mode, drag/reset, full-caption PNG, separate saved positions, story size and switching verified.');
@@ -82,7 +84,7 @@ const fs=require('node:fs'),path=require('node:path');
    }finally{fs.rmSync(audioDir,{recursive:true,force:true});}
    const screenshots=await evaluate('('+require('./screenshot-smoke.cjs').screenshotSmoke.toString()+')('+JSON.stringify(require('../test/screenshot-fixtures.json'))+')',90000);
    fs.writeFileSync(path.join('dist','screenshot-smoke.png'),Buffer.from(screenshots.png.split(',')[1],'base64'));
-   console.log('Screenshot import verified: offline bundled OCR, compact PNG, Russian vertical JPEG, gross payout, multiple trades, crop, duplicate prevention, explicit mode, selected card and separate history.');
+   console.log('Screenshot import verified: offline bundled OCR, compact PNG, Russian vertical JPEG, gross payout, multiple trades, crop, repeat generation including changed amounts, explicit mode, selected card and separate history.');
    console.log('Windows renderer: visible update button, manual TEST form, expiration, saved history and PNG verified.');
   }finally{ws.close();}
   const {token}=await(await fetch('http://127.0.0.1:3210/api/session')).json();

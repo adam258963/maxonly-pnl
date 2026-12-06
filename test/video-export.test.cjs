@@ -49,6 +49,19 @@ test('native static background and caption fade encode, and cancellation permits
  }finally{renderer.dispose();fs.rmSync(dir,{recursive:true,force:true});}
 });
 
+test('cancellation waits for a stubborn encoder to exit before allowing a retry',async()=>{
+ const vm=require('node:vm'),{EventEmitter}=require('node:events'),children=[],module={exports:{}};
+ const fakeSpawn=()=>{const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.signals=[];child.kill=signal=>{child.signals.push(signal||'SIGTERM');if(signal==='SIGKILL')setImmediate(()=>child.emit('close',null,signal));return true;};children.push(child);return child;};
+ vm.runInNewContext(fs.readFileSync(require.resolve('../video-renderer.cjs'),'utf8'),{module,require:name=>name==='node:child_process'?{spawn:fakeSpawn}:name==='./background-store.cjs'?backgrounds:require(name),Buffer,console,setTimeout,clearTimeout,setInterval,clearInterval});
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pnl-video-cancel-')),renderer=module.exports.createVideoRenderer({dataDir:dir,binary:process.execPath});
+ try{
+  const input=fixture(),job=renderer.start(input),cancel=renderer.cancel(job.id);
+  assert.equal(renderer.cancel(job.id),cancel);assert.throws(()=>renderer.start(input),/текущего экспорта/);
+  await cancel;assert.deepEqual(children[0].signals,['SIGTERM','SIGKILL']);
+  const retry=renderer.start(input);children[1].emit('close',1);assert.equal(renderer.get(retry.id).status,'failed');
+ }finally{renderer.dispose();fs.rmSync(dir,{recursive:true,force:true});}
+});
+
 test('export preserves timed audio at every speed, repeats it with the background, and supports muting',async()=>{
  const {makeAudioFixture,hasAudio,decodeAudio,rms}=require('./audio-fixture.cjs');
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pnl-video-audio-')),app=createApp({port:34187,dataDir:dir});await new Promise(r=>app.server.listen(34187,'127.0.0.1',r));

@@ -74,13 +74,13 @@ class ScreenshotImport{
   this.el('warnings').textContent=d.warnings.join(' ');this.el('net').textContent=d.net===null?'':'Чистая прибыль на скриншоте: '+(d.net/100).toFixed(2)+' '+(d.currency||'')+'. На карточке крупно будет полная выплата.';
  }
  async save(){
-  const button=this.el('save');button.disabled=true;
+  const button=this.el('save');if(button.disabled)return;button.disabled=true;
   try{
    const cents=id=>{const value=this.el(id).value;if(!/^\d+(?:\.\d{1,2})?$/.test(value))throw Error('Введи суммы с точностью до копеек/центов.');const [whole,fraction='']=value.split('.');return Number(whole)*100+Number(fraction.padEnd(2,'0'));};
    const data={jobId:this.job,index:this.index,account:this.el('account').value,pair:this.el('pair').value.trim().toUpperCase(),currency:this.el('currency').value,stake:cents('stake'),total:cents('total')};
    if(this.el('expiration').value)data.expiration=this.el('unit').value+this.el('expiration').value;
    const result=await this.request('/screenshot-trade',{method:'POST',data});await this.onSaved(result.trade);
-   this.message(result.duplicate?'Эта сделка уже есть в истории. Открыта её карточка.':'Карточка создана. Можно скачать PNG, видео или показать в OBS.');
+   this.message('Карточка создана. Можно скачать или изменить поля и создать ещё одну.');
   }catch(e){this.message(e.message,true);}finally{button.disabled=false;}
  }
 }

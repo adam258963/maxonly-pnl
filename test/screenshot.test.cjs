@@ -31,7 +31,7 @@ test('offline OCR reads synthetic dark compact, light vertical Russian, and mult
   }
  }finally{ocr.dispose();}
 });
-test('screenshot HTTP flow has local authentication, no implicit import, explicit account, deduplication and separate history',async()=>{
+test('screenshot HTTP flow has local authentication, no implicit import, explicit account, repeat generation and separate history',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pnl-screenshot-test-')),app=createApp({port:34189,dataDir:dir});await new Promise(r=>app.server.listen(34189,'127.0.0.1',r));
  try{
   const {token}=await(await fetch(app.origin+'/api/session')).json();
@@ -47,8 +47,10 @@ test('screenshot HTTP flow has local authentication, no implicit import, explici
   assert.equal((await post('/screenshot-trade',data)).status,400);
   const saved=await post('/screenshot-trade',{...data,account:'demo'});assert.equal(saved.status,201);const {trade}=await saved.json();
   assert.equal(trade.source,'SCREENSHOT');assert.equal(trade.profit,18400);assert.equal(trade.expiration,undefined);validateTrade(trade);
-  assert.equal((await(await post('/screenshot-trade',{...data,account:'demo'})).json()).duplicate,true);
-  assert.equal((await post('/screenshot-trade',{...data,account:'demo',total:99900})).status,409);
+  const again=await post('/screenshot-trade',{...data,account:'demo'});assert.equal(again.status,201);const another=(await again.json()).trade;assert.notEqual(another.id,trade.id);assert.equal(another.total,38400);
+  const changed=await post('/screenshot-trade',{...data,account:'demo',total:99900});assert.equal(changed.status,201);assert.equal((await changed.json()).trade.total,99900);
+  const legacy={...trade,id:'SHOT-'+'a'.repeat(64)+'-0'};assert.equal(validateTrade(legacy).id,legacy.id);
+  assert.equal((await post('/screenshot-trade',{...data,account:'demo',stake:0})).status,400);
   assert.equal((await post('/manual-trade',trade)).status,400);
   assert.equal((await post('/screenshot-trade',{...data,account:'demo',index:99})).status,400);
   assert.equal((await post('/show',{id:trade.id})).status,200);

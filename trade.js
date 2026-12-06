@@ -21,7 +21,7 @@ function validateTrade(t){
  return Object.fromEntries(['id','pair','stake','total','profit','closedAt','account','status','source'].map(k=>[k,t[k]]));
 }
 function validateManual(t){
- if(t.status!=='closed'||!['real','demo','test'].includes(t.account)||typeof t.id!=='string'||!(t.source==='SCREENSHOT'?/^SHOT-[a-f0-9]{64}-\d{1,2}$/:/^MANUAL-[a-f0-9-]{36}$/i).test(t.id))throw Error('Некорректная ручная запись.');
+ if(t.status!=='closed'||!['real','demo','test'].includes(t.account)||typeof t.id!=='string'||!(t.source==='SCREENSHOT'?/^SHOT-(?:[a-f0-9]{64}-\d{1,2}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/:/^MANUAL-[a-f0-9-]{36}$/i).test(t.id))throw Error('Некорректная ручная запись.');
  if(typeof t.pair!=='string'||! /^[A-Za-z0-9_./ -]{1,48}$/.test(t.pair))throw Error('Укажи валютную пару.');
  if(!['USD','RUB'].includes(t.currency))throw Error('Выбери валюту.');
  if(![t.stake,t.total,t.profit].every(Number.isSafeInteger)||t.stake<=0||t.total<0||t.total-t.stake!==t.profit)throw Error('Некорректные суммы.');

@@ -9,6 +9,7 @@ async function screenshotSmoke(fixtures){
   if($('review').hidden)throw Error('Screenshot review missing: '+$('status').textContent);
  }
  function check(condition,message){if(!condition)throw Error(message);}
+ StudioUI.showView('editor');StudioUI.source('screenshot');
  check($('upload')?.getClientRects().length,'Upload screenshot button missing');
  const before=await(await fetch('/api/state')).json();
  await upload(fixtures.compact);
@@ -22,7 +23,10 @@ async function screenshotSmoke(fixtures){
  check(first&&first.account==='test'&&first.total===38400&&first.profit===18400,'Screenshot provenance or gross payout wrong');
  check(!document.getElementById('card').hidden&&document.getElementById('report-source').value==='screenshot','Imported card/history not selected');
  $('form').requestSubmit();await until(()=>$('save').disabled);await until(()=>!$('save').disabled);
- check((await(await fetch('/api/state')).json()).trades.length===state.trades.length,'Duplicate screenshot created another trade');
+ check((await(await fetch('/api/state')).json()).trades.length===state.trades.length+1,'Repeat generation was blocked');
+ $('total').value='400.00';$('form').requestSubmit();await until(()=>$('save').disabled);await until(()=>!$('save').disabled);
+ const amended=(await(await fetch('/api/state')).json()).trades;check(amended.length===state.trades.length+2&&amended.at(-1).total===40000,'Changed screenshot amounts were blocked');
+ check(amended.find(t=>t.id===first.id).total===38400,'Repeat generation overwrote earlier card');
  // Confirm JPEG conversion, Russian text, and non-horizontal layout.
  const blob=new Blob([Uint8Array.from(atob(fixtures.vertical),c=>c.charCodeAt(0))],{type:'image/png'}),image=await createImageBitmap(blob),canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;canvas.getContext('2d').drawImage(image,0,0);image.close();
  await upload(canvas.toDataURL('image/jpeg',.95).split(',')[1],'vertical.jpg','image/jpeg');

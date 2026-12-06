@@ -1,6 +1,8 @@
 'use strict';
 (function(){
  const button=document.getElementById('check-updates'),label=document.getElementById('update-status'),version=document.getElementById('app-version');
+ const feedback=document.getElementById('update-feedback');
+ document.getElementById('close-update-feedback')?.addEventListener('click',()=>{feedback.hidden=true;});
  let pending=false;
  async function refresh(){
   try{const response=await fetch('/api/updates');if(!response.ok)throw Error();const s=await response.json();
@@ -11,7 +13,7 @@
   }catch{label.textContent='Нет связи с приложением. Запусти МаксOnly через меню «Пуск».';button.disabled=true;}
  }
  button.addEventListener('click',async()=>{
-  pending=true;button.disabled=true;label.textContent='Проверяю обновления…';
+  pending=true;button.disabled=true;if(feedback)feedback.hidden=false;label.textContent='Проверяю обновления…';
   try{
    const sessionResponse=await fetch('/api/session');if(!sessionResponse.ok)throw Error('Перезапусти приложение.');
    const {token}=await sessionResponse.json();

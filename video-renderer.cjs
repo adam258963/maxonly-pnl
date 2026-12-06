@@ -55,9 +55,13 @@ function createVideoRenderer({dataDir,binary=ffmpegPath()}={}){
  function get(id){const j=jobs.get(id);if(!j)throw bad('Экспорт не найден. Создай видео заново.',404);return info(j);}
  function cancel(id){
   const j=jobs.get(id);if(!j)throw bad('Экспорт не найден.',404);
+  if(j.cancellation)return j.cancellation;
   if(j.status!=='rendering')return Promise.resolve(info(j));
   j.status='cancelled';const child=j.child;if(!child)return Promise.resolve(info(j));
-  return new Promise(resolve=>{const timer=setTimeout(()=>resolve(info(j)),5000);timer.unref();child.once('close',()=>{clearTimeout(timer);resolve(info(j));});child.kill();});
+  // Keep the UI busy until the encoder has actually stopped. Some encoders
+  // ignore a graceful termination while decoding; force a stop in that case.
+  j.cancellation=new Promise(resolve=>{const timer=setTimeout(()=>child.kill('SIGKILL'),2000);timer.unref();child.once('close',()=>{clearTimeout(timer);resolve(info(j));});child.kill();});
+  return j.cancellation;
  }
  function start(input){
   if(disposed)throw bad('Приложение закрывается.',503);
