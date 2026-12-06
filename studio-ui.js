@@ -1,11 +1,12 @@
 'use strict';
 (function(){
  const menu=document.getElementById('app-menu'),toggle=document.getElementById('menu-toggle');
- const labels={editor:'Создать карточку',history:'История и статистика',settings:'Настройки и подключения'};
+ const labels={editor:'Создать карточку',po:'Сделки с PO',history:'История и статистика',settings:'Настройки и подключения'};
  function closeMenu(){menu.hidden=true;toggle.setAttribute('aria-expanded','false');}
  function showView(name,{focus=false}={}){
   if(!labels[name])return;
   document.querySelectorAll('.screen').forEach(el=>{el.hidden=el.id!==name+'-screen';});
+  if(name==='editor'||name==='po')document.getElementById(name+'-preview-mount').append(document.getElementById('shared-preview'));
   document.getElementById('view-label').textContent=labels[name];closeMenu();
   document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-current',b.dataset.view===name?'page':'false'));
   window.scrollTo({top:0,behavior:'instant'});

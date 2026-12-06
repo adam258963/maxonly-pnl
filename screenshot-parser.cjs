@@ -15,8 +15,9 @@ function cents(raw){
  return Number.isSafeInteger(result)&&result<=100000000000?result:null;
 }
 function moneyTokens(text){
- const marker='(?:\\$|USD|₽|RUB|руб\\.?)',number='\\d+(?:[ \\t.,]\\d+)*';
- const re=new RegExp('(?<![\\d:.,])(?:([+-]?)[ \\t]*('+marker+')[ \\t]*([+-]?)[ \\t]*('+number+')|([+-]?)[ \\t]*('+number+')[ \\t]*('+marker+'))','gi');
+ const marker='(?:\\$|(?<![A-Z/])USD(?![A-Z/])|₽|(?<![A-Z/])RUB(?![A-Z/])|руб\\.?)',number='(?:\\d{1,3}(?:[ \\t]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d+)*)';
+ const suffixMarker=marker.replace('\\$', '\\$(?![ \\t]*[+-]?[ \\t]*\\d)');
+ const re=new RegExp('(?<![\\d:.,])(?:([+-]?)[ \\t]*('+marker+')[ \\t]*([+-]?)[ \\t]*('+number+')|([+-]?)[ \\t]*('+number+')[ \\t]*('+suffixMarker+'))','gi');
  const tokens=[];
  for(const m of text.matchAll(re)){
   const amount=cents(m[4]||m[6]);if(amount===null)continue;
@@ -36,7 +37,10 @@ function expiryFrom(text){
  return label&&Number(label[1])>0?(/^с|sec/i.test(label[2])?'S':/^м|min/i.test(label[2])?'M':'H')+Number(label[1]):null;
 }
 function parseGroup(text,pair,account){
- const tokens=moneyTokens(text),warnings=[],currencies=[...new Set([...tokens.map(t=>t.currency),...(/(?:\d[ \t]*(?:₽|RUB|руб)|(?:₽|RUB|руб)[ \t]*\d)/i.test(text)?['RUB']:[]),...(/(?:\$|\d[ \t]*USD|USD[ \t]*\d)/i.test(text)?['USD']:[])])];
+ // In the cabinet table OTC can wrap below the pair, with other columns
+ // appearing between them in the OCR reading order.
+ if(pair&&!pair.endsWith(' OTC')&&/(?:^|\s)(?:OTC|ОТС)(?=\s|$)/i.test(text))pair+=' OTC';
+ const tokens=moneyTokens(text),warnings=[],units=[...text.matchAll(/\$|₽|(?<![A-Z/])(?:USD|RUB)(?![A-Z/])|руб\.?/gi)],currencies=[...new Set(units.map(m=>/\$|USD/i.test(m[0])?'USD':'RUB'))];
  let stake=null,total=null,net=null;
  function labeled(re){
   const values=[];
@@ -66,12 +70,19 @@ function parseGroup(text,pair,account){
  return {pair:pair||'',stake,total,net,currency:currencies.length===1?currencies[0]:null,account:accountFrom(text)||account,expiration:expiryFrom(text),warnings,text:text.trim().slice(0,4000)};
 }
 function parseText(raw){
- const text=normalized(raw).slice(0,30000),matches=[...text.matchAll(pairRe)].slice(0,30),account=accountFrom(text);
+ const text=normalized(raw).slice(0,30000),matches=[...text.matchAll(pairRe)].slice(0,100),account=accountFrom(text);
  if(!matches.length)return [parseGroup(text,'',account)];
+ const starts=matches.map((m,i)=>{
+  if(matches.length===1)return 0;
+  const line=text.lastIndexOf('\n',m.index-1)+1;
+  // Keep the row's ID/expiration before its asset, but never take amounts
+  // or a previous asset from the same line as another trade.
+  return line>(matches[i-1]?.index??-1)&&!moneyTokens(text.slice(line,m.index)).length?line:m.index;
+ });
  return matches.map((m,i)=>{
   // Labels may precede the pair in a vertical card. Keep them for a single
   // trade; for a list start each candidate at its own pair and stop at next.
-  const start=matches.length===1?0:m.index,end=matches[i+1]?.index??text.length;
+  const start=starts[i],end=starts[i+1]??text.length;
   return parseGroup(text.slice(start,end),m[1].toUpperCase()+'/'+m[2].toUpperCase()+(m[3]?' OTC':''),account);
  });
 }

@@ -18,7 +18,7 @@ const fs=require('node:fs'),path=require('node:path');
    try{
     const h=await(await fetch('http://127.0.0.1:3210/api/health',{signal:AbortSignal.timeout(1000)})).json();
     if(h.version!==require('../package.json').version)throw Error('Wrong app version');
-    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js','/screenshot-import.js','/studio-ui.js']){
+    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js','/screenshot-import.js','/studio-ui.js','/po-screenshots.js']){
      const r=await fetch('http://127.0.0.1:3210'+page);if(!r.ok)throw Error('Missing '+page);
     }
     ok=true;break;
@@ -85,6 +85,9 @@ const fs=require('node:fs'),path=require('node:path');
    const screenshots=await evaluate('('+require('./screenshot-smoke.cjs').screenshotSmoke.toString()+')('+JSON.stringify(require('../test/screenshot-fixtures.json'))+')',90000);
    fs.writeFileSync(path.join('dist','screenshot-smoke.png'),Buffer.from(screenshots.png.split(',')[1],'base64'));
    console.log('Screenshot import verified: offline bundled OCR, compact PNG, Russian vertical JPEG, gross payout, multiple trades, crop, repeat generation including changed amounts, explicit mode, selected card and separate history.');
+   const poList=await evaluate('('+require('./po-screenshots-smoke.cjs').poScreenshotsSmoke.toString()+')('+JSON.stringify(require('../test/screenshot-fixtures.json'))+')',90000);
+   fs.writeFileSync(path.join('dist','po-list-smoke.png'),Buffer.from(poList.png.split(',')[1],'base64'));
+   console.log('PO screenshot list verified: multiple rows, zero payout, one-click selected card, corrections, persistent list and shared preview.');
    console.log('Windows renderer: visible update button, manual TEST form, expiration, saved history and PNG verified.');
   }finally{ws.close();}
   const {token}=await(await fetch('http://127.0.0.1:3210/api/session')).json();
