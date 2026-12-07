@@ -20,6 +20,6 @@
    return new Date(t.closedAt)>=start&&new Date(t.closedAt)<end;
   }).sort((a,b)=>b.closedAt.localeCompare(a.closedAt));
  }
- function summarize(trades){if(new Set(trades.map(t=>t.currency||'USD')).size>1)throw Error('Нельзя суммировать разные валюты.');let stake=0,total=0,profit=0,wins=0,losses=0,refunds=0;for(const t of trades){stake+=t.stake;total+=t.total;profit+=t.profit;if(t.profit>0)wins++;else if(t.profit<0)losses++;else refunds++;}return {count:trades.length,stake,total,profit,wins,losses,refunds,winRate:wins+losses?wins/(wins+losses)*100:null,roi:stake?profit/stake*100:null};}
+ function summarize(trades){trades=trades.filter(t=>t.source!=='SUMMARY');if(new Set(trades.map(t=>t.currency||'USD')).size>1)throw Error('Нельзя суммировать разные валюты.');let stake=0,total=0,profit=0,wins=0,losses=0,refunds=0;for(const t of trades){stake+=t.stake;total+=t.total;profit+=t.profit;if(t.profit>0)wins++;else if(t.profit<0)losses++;else refunds++;}return {count:trades.length,stake,total,profit,wins,losses,refunds,winRate:wins+losses?wins/(wins+losses)*100:null,roi:stake?profit/stake*100:null};}
  const api={localDay,range,select,summarize};if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.PnlStats=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

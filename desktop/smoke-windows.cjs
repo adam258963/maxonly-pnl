@@ -18,7 +18,7 @@ const fs=require('node:fs'),path=require('node:path');
    try{
     const h=await(await fetch('http://127.0.0.1:3210/api/health',{signal:AbortSignal.timeout(1000)})).json();
     if(h.version!==require('../package.json').version)throw Error('Wrong app version');
-    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js','/screenshot-import.js','/studio-ui.js','/po-screenshots.js']){
+    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js','/screenshot-import.js','/studio-ui.js','/po-screenshots.js','/summary-cards.js']){
      const r=await fetch('http://127.0.0.1:3210'+page);if(!r.ok)throw Error('Missing '+page);
     }
     ok=true;break;
@@ -88,6 +88,9 @@ const fs=require('node:fs'),path=require('node:path');
    const poList=await evaluate('('+require('./po-screenshots-smoke.cjs').poScreenshotsSmoke.toString()+')('+JSON.stringify(require('../test/screenshot-fixtures.json'))+')',90000);
    fs.writeFileSync(path.join('dist','po-list-smoke.png'),Buffer.from(poList.png.split(',')[1],'base64'));
    console.log('PO screenshot list verified: multiple rows, zero payout, one-click selected card, corrections, persistent list and shared preview.');
+   const aggregate=await evaluate('('+require('./summary-smoke.cjs').summarySmoke.toString()+')()',90000);
+   for(const render of aggregate.rendered)fs.writeFileSync(path.join('dist','aggregate-'+render.format+'-smoke.png'),Buffer.from(render.png.split(',')[1],'base64'));
+   console.log('Aggregate cards verified: all 12 pairs, Unicode phrase, bounds in both formats, saved cards, separate statistics, OBS replay and seekable MP4.');
    console.log('Windows renderer: visible update button, manual TEST form, expiration, saved history and PNG verified.');
   }finally{ws.close();}
   const {token}=await(await fetch('http://127.0.0.1:3210/api/session')).json();

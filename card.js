@@ -18,10 +18,35 @@ ctx.fillStyle='#07100f';ctx.fillRect(0,0,w,h);let cx=v?w*.62:w*.82,cy=v?h*.33:h*
  for(let i=0;i<45;i++){let x=((i*197+47)%1200)/1200*w,y=((i*109+11)%630)/630*h;ctx.fillStyle='#c6ffd322';ctx.fillRect(x,y,2,2);}}
 
 // Account and source are retained in history; card artwork has no mode badges.
+const aggregate=t.source==='SUMMARY';
 const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;canvas.classList.toggle('story',v);const layer=options.exportLayer,p=v?72:54;if(layer==='foreground'||layer==='caption')ctx.clearRect(0,0,w,h);if(layer!=='foreground'&&layer!=='caption')background(w,h,v);if(layer==='background')return {caption:null};
  if(layer!=='caption'){
  box(p,p,54,54,27,'#24382a');if(avatar){ctx.save();ctx.beginPath();ctx.arc(p+27,p+27,27,0,Math.PI*2);ctx.clip();const aw=avatar.naturalWidth||avatar.width,ah=avatar.naturalHeight||avatar.height;let s=Math.min(aw,ah);ctx.drawImage(avatar,(aw-s)/2,(ah-s)/2,s,s,p,p,54,54);ctx.restore();}else text('М',p+13,p+37,27,'#b0fa69',700);
- text((options.nickname||'МаксOnly').trim().slice(0,24)||'МаксOnly',p+70,p+23,23,'#ecf5ee',700,v?600:580);text('TRADE JOURNAL / CLOSED POSITION',p+70,p+45,10,'#91a799',500);
+ text((options.nickname||'МаксOnly').trim().slice(0,24)||'МаксOnly',p+70,p+23,23,'#ecf5ee',700,v?600:580);text(aggregate?'TRADE JOURNAL':'TRADE JOURNAL / CLOSED POSITION',p+70,p+45,10,'#91a799',500);
+ if(aggregate){
+  const top=v?580:140,available=w-2*p;
+  let contentBottom=top;
+  if(t.titleMode==='pairs'){
+   const columns=Math.min(t.pairs.length,v?3:4),gap=v?14:10,chipWidth=(available-gap*(columns-1))/columns,chipHeight=v?76:38;
+   t.pairs.forEach((pair,i)=>{const x=p+(i%columns)*(chipWidth+gap),y=top+Math.floor(i/columns)*(chipHeight+gap);
+    box(x,y,chipWidth,chipHeight,v?16:12,'#152c22ee');box(x,y,4,chipHeight,2,'#b0fa69');
+    text(pair,x+(v?20:16),y+(v?49:26),v?29:21,'#e5f8dc',700,chipWidth-(v?40:32));
+    contentBottom=Math.max(contentBottom,y+chipHeight);
+   });
+  }else{
+   const graphemes=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(t.headline)].map(x=>x.segment):Array.from(t.headline);
+   function wrapTitle(size){ctx.font=`700 ${size}px Arial, sans-serif`;const lines=[];let row='';for(const char of graphemes){if(row&&ctx.measureText(row+char).width>available){const space=row.lastIndexOf(' ');if(space>0){lines.push(row.slice(0,space));row=row.slice(space+1)+char;}else{lines.push(row);row=char;}}else row+=char;}if(row)lines.push(row.trim());return lines;}
+   let size=v?64:44,lines=wrapTitle(size);while((lines.length>3||lines.length*Math.ceil(size*1.2)>(v?340:134))&&size>16)lines=wrapTitle(--size);
+   const height=Math.ceil(size*1.2);lines.forEach((value,i)=>text(value,p,top+size+i*height,size,'#f0f8f1',700,available));
+   contentBottom=top+lines.length*height;
+  }
+  const py=Math.max(top+(v?150:80),contentBottom+(v?38:20)),pw=v?available:690,ph=v?245:120;
+  box(p,py,pw,ph,18,t.total>0?'#b0fa69':'#bed0c5');text('СУММАРНЫЙ ПРОФИТ',p+25,py+(v?38:27),v?22:13,'#304423',700);
+  text(money(t.total,t.currency),p+22,py+(v?139:84),v?92:65,'#102308',800,pw-45);
+  text('ВКЛЮЧАЯ СУММУ ВЛОЖЕНИЙ',p+25,py+(v?210:107),v?20:11,'#29421d',600);
+  const sy=py+ph+(v?78:45);line([[p,sy-22],[w-p,sy-22]],'#b7e3bb30');
+  text('ВСЕГО ВЛОЖЕНО',p,sy,v?21:12,'#97ac9e',600);text(money(t.stake,t.currency),p,sy+(v?55:33),v?42:28,'#e7f2e8',600,available);
+ }else{
  const top=v?640:155;text('ЗАКРЫТАЯ СДЕЛКА · '+(t.currency||'USD'),p,top,13,'#9bb2a4',600);text(t.pair,p,top+55,v?55:44,'#f0f8f1',700,w-2*p);
  const py=top+80,pw=v?w-2*p:610,ph=v?245:120;box(p,py,pw,ph,18,t.total>0?'#b0fa69':'#bed0c5');text('ПРОФИТ',p+25,py+27,13,'#304423',700);
  text(money(t.total,t.currency),p+22,py+(v?139:84),v?92:65,'#102308',800,pw-45);text('ВКЛЮЧАЯ СУММУ СДЕЛКИ',p+25,py+(v?210:107),v?20:11,'#29421d',600);
@@ -38,15 +63,16 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)
  field('ЦЕНА ОТКРЫТИЯ → ЗАКРЫТИЯ',(t.openPrice||'—')+' → '+(t.closePrice||'—'),p,pricesY,w-2*p);
  }
  }
+ }
  let captionBounds=null;
  const caption=typeof options.caption==='string'?options.caption.trim().replace(/\s+/g,' ').slice(0,120):'';
  if(caption&&layer!=='foreground'){
   const progress=options.captionAnimation==='none'||!Number.isFinite(options.captionProgress)?1:Math.max(0,Math.min(1,options.captionProgress));
-   const max=w-2*p,size=v?38:['MANUAL','SCREENSHOT'].includes(t.source)?27:20,height=Math.round(size*1.25);
+   const max=w-2*p,size=v?38:['MANUAL','SCREENSHOT','SUMMARY'].includes(t.source)?27:20,height=Math.round(size*1.25);
    const chars=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(caption)].map(x=>x.segment):Array.from(caption);
    function wrap(fontSize){ctx.font=`600 ${fontSize}px Arial, sans-serif`;const lines=[];let row='';for(const char of chars){if(row&&ctx.measureText(row+char).width>max){const space=row.lastIndexOf(' ');if(space>0){lines.push(row.slice(0,space));row=row.slice(space+1)+char;}else{lines.push(row);row=char;}}else row+=char;}if(row)lines.push(row.trim());return lines;}
    let fontSize=size,lines=wrap(fontSize);while(lines.length>2&&fontSize>12)lines=wrap(--fontSize);
-   const bottom=v?h-180:['MANUAL','SCREENSHOT'].includes(t.source)?h-65:h-14,top=bottom-(lines.length-1)*height;
+   const bottom=v?h-180:['MANUAL','SCREENSHOT','SUMMARY'].includes(t.source)?h-65:h-14,top=bottom-(lines.length-1)*height;
    const width=Math.max(...lines.map(value=>ctx.measureText(value).width)),blockHeight=(lines.length-1)*height+fontSize*1.3,margin=16;
    const position=options.captionPositions?.[v?'story':'wide'];
    const x=Math.max(margin,Math.min(w-margin-width,Number.isFinite(position?.x)?position.x*w:p));

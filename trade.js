@@ -8,6 +8,7 @@ const FIXTURES = Object.freeze({
 });
 function validateTrade(t){
  if(!t || typeof t!=='object' || Array.isArray(t)) throw Error('Ожидается объект сделки.');
+ if(t.source==='SUMMARY')return validateSummary(t);
  if(t.source==='MANUAL'||t.source==='SCREENSHOT')return validateManual(t);
  if(t.source==='POCKET_HISTORY')return validateHistory(t);
  if(t.source==='POCKET')return validatePocket(t);
@@ -19,6 +20,21 @@ function validateTrade(t){
  if(![t.stake,t.total,t.profit].every(Number.isSafeInteger)||t.stake<=0||t.total<0||t.total-t.stake!==t.profit) throw Error('Некорректные суммы в центах.');
  if(!Object.values(FIXTURES).some(f=>['pair','stake','total','profit','account'].every(k=>f[k]===t[k]))) throw Error('Разрешены только фиксированные TEST-сценарии.');
  return Object.fromEntries(['id','pair','stake','total','profit','closedAt','account','status','source'].map(k=>[k,t[k]]));
+}
+function validateSummary(t){
+ if(t.status!=='closed'||!['real','demo','test'].includes(t.account)||typeof t.id!=='string'||!/^SUMMARY-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(t.id))throw Error('Некорректная общая карточка.');
+ if(!['USD','RUB'].includes(t.currency))throw Error('Выбери валюту.');
+ if(![t.stake,t.total,t.profit].every(Number.isSafeInteger)||t.stake<0||t.total<0||t.total-t.stake!==t.profit)throw Error('Проверь общую сумму вложений и профит.');
+ if(typeof t.closedAt!=='string'||!Number.isFinite(Date.parse(t.closedAt))||new Date(t.closedAt).toISOString()!==t.closedAt)throw Error('Некорректная дата.');
+ let pairs=[],headline='';
+ if(t.titleMode==='pairs'){
+  if(!Array.isArray(t.pairs)||t.pairs.length<1||t.pairs.length>12||!t.pairs.every(p=>typeof p==='string'&&/^[A-Za-z0-9_./ -]{1,24}$/.test(p)&&p.trim()))throw Error('Добавь от 1 до 12 пар, до 24 символов каждая.');
+  pairs=t.pairs.map(p=>p.trim().replace(/\s+/g,' ').toUpperCase());
+ }else if(t.titleMode==='text'){
+  if(typeof t.headline!=='string'||!t.headline.trim()||Array.from(t.headline).length>120||/[\x00-\x1f\x7f]/.test(t.headline))throw Error('Напиши свою фразу: до 120 символов.');
+  headline=t.headline.trim().replace(/\s+/g,' ');
+ }else throw Error('Выбери несколько пар или свою фразу.');
+ return {...Object.fromEntries(['id','stake','total','profit','closedAt','account','status','source','currency','titleMode'].map(k=>[k,t[k]])),pairs,headline,pair:t.titleMode==='pairs'?pairs.join(' · '):headline};
 }
 function validateManual(t){
  if(t.status!=='closed'||!['real','demo','test'].includes(t.account)||typeof t.id!=='string'||!(t.source==='SCREENSHOT'?/^SHOT-(?:[a-f0-9]{64}-\d{1,2}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/:/^MANUAL-[a-f0-9-]{36}$/i).test(t.id))throw Error('Некорректная ручная запись.');
