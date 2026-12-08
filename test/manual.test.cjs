@@ -6,7 +6,7 @@ test('manual cards omit mode badges while retaining separate history and stats i
  const sandbox={TradeData:{validateTrade}};sandbox.window=sandbox;vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../card.js'),'utf8'),sandbox);
  for(const account of ['real','test','demo'])for(const format of ['wide','story']){
   labels.length=0;sandbox.PnlCard.render(canvas,{...trade,account,expiration:'S3'},{format});
-  assert(labels.includes('$192.00'));assert(labels.includes('3 сек.'));assert(labels.includes('СУММА СДЕЛКИ'));assert(labels.includes('ВКЛЮЧАЯ СУММУ СДЕЛКИ'));assert(!labels.some(s=>s.includes('СТАВК')));assert(!labels.some(s=>/TEST|DEMO|ВРУЧНУЮ|РЕАЛЬНЫЙ СЧЁТ|ДЕМОНСТРАЦИОННЫЙ|НЕ РЕАЛЬНАЯ/.test(s)));
+  assert(labels.includes('$192.00'));assert(labels.includes('3 сек.'));assert(labels.includes('СУММА СДЕЛКИ'));assert(!labels.some(s=>s.includes('ВКЛЮЧАЯ')));assert(!labels.some(s=>s.includes('СТАВК')));assert(!labels.some(s=>/TEST|DEMO|ВРУЧНУЮ|РЕАЛЬНЫЙ СЧЁТ|ДЕМОНСТРАЦИОННЫЙ|НЕ РЕАЛЬНАЯ/.test(s)));
   assert(!labels.some(s=>/ОТКРЫТИЕ|ЗАКРЫТИЕ|ЦЕНА|РЕАЛЬНЫЙ СЧЁТ/.test(s)));
  }
  const options={day:'2025-01-10',period:'day',account:'real',currency:'USD'};

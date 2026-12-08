@@ -56,7 +56,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data'),videoBinary}={
   const videoRoute=/^\/video-export\/([a-f0-9-]{36})(?:\/(video\.mp4|cancel))?$/.exec(route);
   if(videoRoute&&['GET','HEAD'].includes(req.method)){if(videoRoute[2]==='video.mp4')return videos.serve(req,res,videoRoute[1]);if(!videoRoute[2]&&req.method==='GET')return json(res,200,videos.get(videoRoute[1]));}
   if(req.method==='GET'&&route==='/api/session')return json(res,200,{token,origin,stage:2});
-  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.13.1',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
+  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.13.2',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
   if(req.method==='GET'&&route==='/api/updates')return json(res,200,updates?.status()||{enabled:false,version:require('./package.json').version,busy:false,phase:'disabled',message:'Обновления доступны в установленном Windows-приложении. Открой его через меню «Пуск».'});
   if(req.method==='GET'&&route==='/api/po-screenshots')return json(res,200,poScreenshots.get());
   if(req.method==='GET'&&route==='/api/state')return json(res,200,{settings:state.settings,trades:state.trades});

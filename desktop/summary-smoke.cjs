@@ -18,7 +18,7 @@ async function summarySmoke(){
   check(calls.every(c=>c.left>=0&&c.right<=canvas.width&&c.top>=0&&c.bottom<=canvas.height),'Aggregate text outside canvas');
   if(title.titleMode==='pairs')for(const pair of pairs)check(calls.filter(c=>c.text===pair).length===1,'Pair missing or duplicated: '+pair);
   else check(calls.filter(c=>/^W+$/.test(c.text)).map(c=>c.text).join('')==='W'.repeat(120),'Long phrase was clipped');
-  check(!calls.some(c=>/ИТОГ ДНЯ|ЗАКРЫТАЯ СДЕЛКА|ЭКСПИРАЦИЯ|TEST|DEMO|ВРУЧНУЮ/.test(c.text)),'Aggregate contains unwanted labels');
+  check(!calls.some(c=>/ВКЛЮЧАЯ|ИТОГ ДНЯ|ЗАКРЫТАЯ СДЕЛКА|ЭКСПИРАЦИЯ|TEST|DEMO|ВРУЧНУЮ/.test(c.text)),'Aggregate contains unwanted labels');
   const money=calls.filter(c=>c.text==='$1,000.00')[0],caption=calls.filter(c=>c.text.startsWith('Мой план'))[0];check(money.bottom<caption.top,'Caption overlaps total invested');
   if(title.titleMode==='pairs')rendered.push({format,png:canvas.toDataURL('image/png')});
  }

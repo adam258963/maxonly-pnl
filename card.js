@@ -43,13 +43,12 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)
   const py=Math.max(top+(v?150:80),contentBottom+(v?38:20)),pw=v?available:690,ph=v?245:120;
   box(p,py,pw,ph,18,t.total>0?'#b0fa69':'#bed0c5');text('СУММАРНЫЙ ПРОФИТ',p+25,py+(v?38:27),v?22:13,'#304423',700);
   text(money(t.total,t.currency),p+22,py+(v?139:84),v?92:65,'#102308',800,pw-45);
-  text('ВКЛЮЧАЯ СУММУ ВЛОЖЕНИЙ',p+25,py+(v?210:107),v?20:11,'#29421d',600);
   const sy=py+ph+(v?78:45);line([[p,sy-22],[w-p,sy-22]],'#b7e3bb30');
   text('ВСЕГО ВЛОЖЕНО',p,sy,v?21:12,'#97ac9e',600);text(money(t.stake,t.currency),p,sy+(v?55:33),v?42:28,'#e7f2e8',600,available);
  }else{
  const top=v?640:155;text('ЗАКРЫТАЯ СДЕЛКА · '+(t.currency||'USD'),p,top,13,'#9bb2a4',600);text(t.pair,p,top+55,v?55:44,'#f0f8f1',700,w-2*p);
  const py=top+80,pw=v?w-2*p:610,ph=v?245:120;box(p,py,pw,ph,18,t.total>0?'#b0fa69':'#bed0c5');text('ПРОФИТ',p+25,py+27,13,'#304423',700);
- text(money(t.total,t.currency),p+22,py+(v?139:84),v?92:65,'#102308',800,pw-45);text('ВКЛЮЧАЯ СУММУ СДЕЛКИ',p+25,py+(v?210:107),v?20:11,'#29421d',600);
+ text(money(t.total,t.currency),p+22,py+(v?139:84),v?92:65,'#102308',800,pw-45);
  const sy=v?1040:405;line([[p,sy-22],[w-p,sy-22]],'#b7e3bb30');
  function field(label,value,x,y,max){text(label,x,y, v?19:11,'#97ac9e',600);text(value,x,y+(v?45:30),v?34:21,'#e7f2e8',500,max);}
  const gap=v?150:65,col=v?480:555;
