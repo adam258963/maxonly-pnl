@@ -26,7 +26,21 @@ function reports(rows){const r=PnlStats.range($('report-date').value,$('period')
 function renderHistory(){const rows=filtered();reports(rows);$('trades').replaceChildren();$('empty-history').hidden=rows.length>0;$('empty-history').textContent='За выбранный период сделок нет.';$('more').hidden=rows.length<=visibleCount;for(const t of rows.slice(0,visibleCount)){const row=document.createElement('tr');if(t.source==='SCREENSHOT')row.title='Дата импорта скриншота, не время закрытия сделки';row.classList.toggle('selected',selected?.id===t.id);const values=[t.source==='POCKET_HISTORY'?t.closedAt:new Date(t.closedAt).toLocaleString('ru-RU'),t.pair,t.source==='SCREENSHOT'?'СКРИНШОТ / '+t.account.toUpperCase():t.source==='MANUAL'?'ВРУЧНУЮ / '+t.account.toUpperCase():t.source==='TEST'?(t.account==='demo'?'TEST / DEMO':'TEST'):(t.account==='demo'?'DEMO':'РЕАЛЬНЫЙ'),PnlCard.money(t.stake,t.currency),PnlCard.signed(t.profit,t.currency)];values.forEach((value,i)=>{const td=document.createElement('td');if(i===1){const b=document.createElement('button');b.className='row-select';b.textContent=value;b.addEventListener('click',e=>{e.stopPropagation();choose(t);});td.append(b);}else td.textContent=value;if(i===2)td.className='pill';if(i===4)td.className=t.profit<0?'negative':'positive';row.append(td);});const td=document.createElement('td'),b=document.createElement('button');b.className='row-download';b.textContent='PNG ↓';b.setAttribute('aria-label','Скачать '+t.id);b.addEventListener('click',e=>{e.stopPropagation();download(t).catch(e=>status(e.message,true));});td.append(b);row.append(td);row.addEventListener('click',()=>choose(t));$('trades').append(row);}}
 async function refresh(){const revision=++refreshRevision,s=await request('/api/state');if(revision!==refreshRevision)return;s.trades.forEach(TradeData.validateTrade);const changed=settings.avatarVersion!==s.settings.avatarVersion;trades=s.trades;settings=s.settings;['theme','format','nickname'].forEach(k=>$(k).value=settings[k]);if(!captionDirty){$('caption').value=settings.caption||'';$('caption-animation').value=settings.captionAnimation||'fade';captionPositions={wide:null,story:null,...settings.captionPositions};}if(selected)selected=trades.find(t=>t.id===selected.id)||null;$('auto-show').checked=settings.autoShow!==false;if(changed)loadAvatar();await loadBackground();preview();renderHistory();summaryCards.update(trades);}
 function action(fn){return async event=>{event?.preventDefault();try{await fn();}catch(e){status(e.message,true);}};}
-$('settings-form').addEventListener('submit',action(async()=>{const caption=captionOptions();settings=await request('/settings',{method:'POST',data:{theme:$('theme').value,format:$('format').value,nickname:$('nickname').value,autoShow:$('auto-show').checked,...caption}});if(JSON.stringify(caption)===JSON.stringify(captionOptions()))captionDirty=false;await loadBackground();captionMotion.start(captionOptions());preview();status(settings.autoShow?'Настройки сохранены. Автопоказ включён.':'Настройки сохранены. Показывай выбранные сделки вручную.');}));
+let backgroundBusy=false;
+function lockBackground(busy){backgroundBusy=busy;for(const id of ['theme','background-file','background-photo','background-video'])$(id).disabled=busy;document.querySelectorAll('#settings-form button[type="submit"],button[form="settings-form"]').forEach(button=>button.disabled=busy);$('background-controls').setAttribute('aria-busy',String(busy));}
+function backgroundMessage(message,error=false){$('background-status').textContent=message;$('background-status').classList.toggle('error',error);}
+$('settings-form').addEventListener('submit',action(async()=>{
+ if(backgroundBusy)return;lockBackground(true);
+ try{const caption=captionOptions();settings=await request('/settings',{method:'POST',data:{theme:$('theme').value,format:$('format').value,nickname:$('nickname').value,autoShow:$('auto-show').checked,...caption}});if(JSON.stringify(caption)===JSON.stringify(captionOptions()))captionDirty=false;await loadBackground();captionMotion.start(captionOptions());preview();status(settings.autoShow?'Настройки сохранены. Автопоказ включён.':'Настройки сохранены. Показывай выбранные сделки вручную.');}
+ finally{lockBackground(false);}
+}));
+for(const [id,accept] of [['background-photo','image/png,image/jpeg,image/webp'],['background-video','video/mp4,video/webm']])$(id).addEventListener('click',()=>{if(backgroundBusy)return;$('background-file').accept=accept;$('background-file').click();});
+$('theme').addEventListener('change',action(async()=>{
+ if(backgroundBusy)return;const theme=$('theme').value;lockBackground(true);backgroundMessage('Применяю фон…');
+ try{settings=await request('/settings',{method:'POST',data:{...settings,theme}});await background.load(settings);preview();backgroundMessage('Фон сохранён и применяется ко всем карточкам.');}
+ catch(e){$('theme').value=settings.theme;backgroundMessage(e.message,true);throw e;}
+ finally{lockBackground(false);}
+}));
 $('manual-form').addEventListener('submit',action(async()=>{
  const button=$('manual-form').querySelector('button');button.disabled=true;
  try{
@@ -37,7 +51,12 @@ $('manual-form').addEventListener('submit',action(async()=>{
   await refresh();choose(trades.find(t=>t.id===trade.id));status('Карточка создана. Можно скачать картинку или видео.');
  }finally{button.disabled=false;}
 }));
-$('background-file').addEventListener('change',action(async()=>{const input=$('background-file'),file=input.files[0];if(!file)return;input.disabled=true;$('background-status').textContent='Проверяю файл…';try{await validateBackgroundFile(file);$('background-status').textContent='Сохраняю фон…';settings=await request('/background',{method:'POST',raw:file,type:file.type});$('theme').value='custom';await background.load(settings);preview();$('background-status').textContent=(file.type.startsWith('video/')?'Видеофон':'Фон')+' сохранён. Для ролика нажми «Скачать видео», для картинки — «Скачать PNG».';}catch(e){$('background-status').textContent=e.message;throw e;}finally{input.disabled=false;input.value='';}}));
+$('background-file').addEventListener('change',action(async()=>{
+ const input=$('background-file'),file=input.files[0];if(!file||backgroundBusy)return;lockBackground(true);backgroundMessage('Проверяю файл…');
+ try{await validateBackgroundFile(file);backgroundMessage('Сохраняю фон…');settings=await request('/background',{method:'POST',raw:file,type:file.type});$('theme').value='custom';await background.load(settings);preview();backgroundMessage((file.type.startsWith('video/')?'Видеофон':'Фотофон')+' сохранён. Для ролика нажми «Скачать видео», для картинки — «Скачать PNG».');}
+ catch(e){backgroundMessage(e.message,true);throw e;}
+ finally{lockBackground(false);input.value='';}
+}));
 $('show').addEventListener('click',action(async()=>{if(selected){await request('/show',{method:'POST',data:{id:selected.id}});status('Карточка отправлена в очередь подключённого OBS.');}}));
 $('download').addEventListener('click',action(async()=>{if(selected)await download(selected);}));
 $('refresh').addEventListener('click',action(refresh));$('more').addEventListener('click',()=>{visibleCount+=100;renderHistory();});

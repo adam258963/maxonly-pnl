@@ -65,6 +65,7 @@ const fs=require('node:fs'),path=require('node:path');
    if(ui.width!==1200||ui.height!==630||!ui.version.includes(require('../package.json').version))throw Error('Wrong UI version or card size');
    fs.writeFileSync(path.join('dist','manual-smoke.png'),Buffer.from(ui.png.split(',')[1],'base64'));
    console.log('Studio navigation verified: '+JSON.stringify(await evaluate('('+require('./studio-smoke.cjs').studioSmoke.toString()+')()')));
+   console.log('Background picker in every tab verified: '+JSON.stringify(await evaluate('('+require('./background-tabs-smoke.cjs').backgroundTabsSmoke.toString()+')('+JSON.stringify(require('../test/media-fixture.json'))+')',60000)));
    const media=await evaluate('('+require('./media-smoke.cjs').mediaSmoke.toString()+')('+JSON.stringify(require('../test/media-fixture.json'))+')',30000);
    fs.writeFileSync(path.join('dist','media-smoke.png'),Buffer.from(media.png.split(',')[1],'base64'));
    console.log('Custom background image, silent looping video, caption fade/replay/static mode, drag/reset, full-caption PNG, separate saved positions, story size and switching verified.');
