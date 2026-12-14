@@ -18,7 +18,7 @@ const fs=require('node:fs'),path=require('node:path');
    try{
     const h=await(await fetch('http://127.0.0.1:3210/api/health',{signal:AbortSignal.timeout(1000)})).json();
     if(h.version!==require('../package.json').version)throw Error('Wrong app version');
-    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js','/screenshot-import.js','/studio-ui.js','/po-screenshots.js','/summary-cards.js']){
+    for(const page of ['/','/panel.js','/card.js','/overlay.html','/overlay.js','/updates-ui.js','/background-media.js','/caption-motion.js','/caption-drag.js','/video-export.js','/screenshot-import.js','/studio-ui.js','/po-screenshots.js','/summary-cards.js','/chart-art.js','/chart-control.js','/chart-trace.js','/chart.css']){
      const r=await fetch('http://127.0.0.1:3210'+page);if(!r.ok)throw Error('Missing '+page);
     }
     ok=true;break;
@@ -65,6 +65,7 @@ const fs=require('node:fs'),path=require('node:path');
    if(ui.width!==1200||ui.height!==630||!ui.version.includes(require('../package.json').version))throw Error('Wrong UI version or card size');
    fs.writeFileSync(path.join('dist','manual-smoke.png'),Buffer.from(ui.png.split(',')[1],'base64'));
    console.log('Studio navigation verified: '+JSON.stringify(await evaluate('('+require('./studio-smoke.cjs').studioSmoke.toString()+')()')));
+   console.log('Chart import and animation verified: '+JSON.stringify(await evaluate('('+require('./chart-smoke.cjs').chartSmoke.toString()+')()',90000)));
    console.log('Background picker in every tab verified: '+JSON.stringify(await evaluate('('+require('./background-tabs-smoke.cjs').backgroundTabsSmoke.toString()+')('+JSON.stringify(require('../test/media-fixture.json'))+')',60000)));
    const media=await evaluate('('+require('./media-smoke.cjs').mediaSmoke.toString()+')('+JSON.stringify(require('../test/media-fixture.json'))+')',30000);
    fs.writeFileSync(path.join('dist','media-smoke.png'),Buffer.from(media.png.split(',')[1],'base64'));

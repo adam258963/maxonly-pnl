@@ -1,0 +1,29 @@
+#chart-controls {
+ margin: 12px 0 16px;
+ padding: 13px 15px;
+ background: #101b15;
+ border: 1px dashed #3d5642;
+ border-radius: 12px;
+ text-align: left;
+}
+#chart-controls.over, #chart-controls:focus-visible {border-color:#b0fa69;outline:1px solid #b0fa69}
+#chart-controls [hidden] {display:none!important}
+#chart-controls .chart-row {display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#chart-controls button, #chart-controls select {
+ margin:0;width:auto;min-height:36px;max-width:100%;
+ padding:8px 11px;background:#1a2a20;color:#d9ebda;border:1px solid #39523e;
+ border-radius:8px;letter-spacing:normal;font:600 12px Arial,sans-serif;cursor:pointer;
+}
+#chart-controls select {font-weight:400;padding-right:6px;color:#bed1c2}
+#chart-controls #chart-add {color:#b0fa69;display:inline-flex;align-items:center;gap:9px}
+#chart-controls #chart-remove {background:transparent;color:#c0cec3;border-color:transparent}
+#chart-controls button:hover:not(:disabled) {background:#29442f;color:white}
+#chart-controls button:disabled {opacity:.55;cursor:wait}
+#chart-side {padding:0 6px;font:600 12px Arial,sans-serif}
+#chart-side.long {color:#53f895}
+#chart-side.short {color:#ff8579}
+#chart-controls p {margin:9px 0 0;font:400 12px/1.5 Arial,sans-serif;color:#9eb4a3}
+#chart-controls #chart-status {color:#ffb8ab}
+#chart-controls #chart-status:empty {display:none}
+#chart-controls #chart-draft {display:block;margin:10px auto 0;width:min(100%,360px);height:auto;background:none}
+@media(max-width:600px){#chart-controls{padding:10px}#chart-controls .chart-row{gap:6px}}

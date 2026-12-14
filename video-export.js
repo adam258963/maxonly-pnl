@@ -14,19 +14,35 @@
   const result=await response.json();if(!response.ok)throw Error(result.error||'Ошибка экспорта видео.');return result;
  }
  function pause(ms,signal){return new Promise((resolve,reject)=>{const done=()=>{signal?.removeEventListener('abort',cancel);resolve();},cancel=()=>{clearTimeout(timer);signal?.removeEventListener('abort',cancel);reject(aborted());};const timer=setTimeout(done,ms);signal?.addEventListener('abort',cancel,{once:true});if(signal?.aborted)cancel();});}
+ // Only encode the small transparent chart region for the opening seconds.
+ // FFmpeg holds its final frame for the rest of the clip.
+ async function chartFrames(chart,box,seconds,signal){
+  const {x,y,width,height}=box,canvas=document.createElement('canvas'),frames=[];
+  canvas.width=width;canvas.height=height;
+  const ctx=canvas.getContext('2d'),last=Math.min(Math.round(ChartArt.duration*30),Math.floor(seconds*30*.8),Math.ceil(seconds*30)-1);
+  for(let i=0;i<=last;i++){
+   if(signal?.aborted)throw aborted();
+   ctx.clearRect(0,0,width,height);
+   ChartArt.draw(ctx,chart,{x:0,y:0,width,height},last?i/last:1);
+   frames.push(canvas.toDataURL('image/png'));
+   if(i%5===4)await pause(0,signal);
+  }
+  return {x,y,width,height,frames};
+ }
  async function exportCard({trade,options,duration='source',speed=1,keepAudio=true,signal,onProgress=()=>{}}){
   if(signal?.aborted)throw aborted();
   if(location.protocol==='file:')throw Error('Для MP4 открой генератор через приложение или локальную панель.');
   const media=options.backgroundMedia,isVideo=options.theme==='custom'&&media?.tagName==='VIDEO';
   if(options.theme==='custom'&&!media)throw Error('Дождись загрузки своего фона.');
   const seconds=secondsFor(duration,isVideo?media:null,speed),canvas=document.createElement('canvas');
-  const render=exportLayer=>{const box=root.PnlCard.render(canvas,trade,{...options,captionProgress:1,exportLayer}).caption;return {png:canvas.toDataURL('image/png'),box};};
-  const foreground=render('foreground').png,caption=render('caption');
+  const render=exportLayer=>{const {caption:box,chartBox}=root.PnlCard.render(canvas,trade,{...options,captionProgress:1,exportLayer});return {png:canvas.toDataURL('image/png'),box,chartBox};};
+  const {png:foreground,chartBox}=render('foreground'),caption=render('caption');
   let backgroundId=null,background=null;
   if(isVideo){const url=new URL(media.currentSrc||media.src,location.href),m=/^\/background\/([a-f0-9]{64})$/.exec(url.pathname);if(url.origin!==location.origin||!m)throw Error('Сначала загрузи видеофон в приложение.');backgroundId=m[1];}
   else background=render('background').png;
   const width=canvas.width,height=canvas.height,captionOffset=caption.box?Math.max(0,Math.min(height>1000?20:8,height-16-caption.box.y-caption.box.height)):0;
   const payload={width,height,seconds,speed,keepAudio,foreground,caption:caption.png,backgroundId,background,captionAnimation:options.captionAnimation==='none'?'none':'fade',captionOffset};
+  if(chartBox)payload.chart=await chartFrames(options.chart,chartBox,seconds,signal);
   let id=null,token=null,completed=false;
   try{
    ({token}=await request('/api/session',{signal}));

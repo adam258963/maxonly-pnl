@@ -27,7 +27,14 @@ function validate(input,dataDir){
   if(!detect(head)?.startsWith('video/'))throw bad('Нужен сохранённый MP4 или WebM.');
  }else layers.background=png(input.background,width,height);
  const offset=Number(input.captionOffset??0);if(!Number.isFinite(offset)||offset<0||offset>20)throw bad('Некорректное положение подписи.');
- return {width,height,seconds:input.seconds,speed:input.speed,keepAudio:input.keepAudio??true,captionAnimation:input.captionAnimation,captionOffset:offset,layers,source};
+ let chart=null;
+ if(input.chart!=null){
+  const {x,y,width:w,height:h,frames}=input.chart;
+  if(![x,y,w,h].every(Number.isInteger)||x<0||y<0||w<1||h<1||w>1000||h>400||x+w>width||y+h>height||!Array.isArray(frames)||!frames.length||frames.length>67)throw bad('Некорректная анимация графика.');
+  frames.forEach((frame,i)=>{layers['chart-'+String(i).padStart(3,'0')]=png(frame,w,h);});
+  chart={x,y};
+ }
+ return {width,height,seconds:input.seconds,speed:input.speed,keepAudio:input.keepAudio??true,captionAnimation:input.captionAnimation,captionOffset:offset,layers,source,chart};
 }
 function argumentsFor(job,dir){
  const {width:w,height:h,speed,seconds,source,keepAudio,captionAnimation,captionOffset}=job;
@@ -35,8 +42,10 @@ function argumentsFor(job,dir){
  if(source)args.push('-stream_loop','-1','-protocol_whitelist','file,pipe','-i',source);
  else args.push('-loop','1','-framerate','30','-i',path.join(dir,'background.png'));
  for(const name of ['foreground','caption'])args.push('-loop','1','-framerate','30','-i',path.join(dir,name+'.png'));
+ if(job.chart)args.push('-framerate','30','-start_number','0','-i',path.join(dir,'chart-%03d.png'));
  const filters=[source?`[0:v]setpts=(PTS-STARTPTS)/${speed},scale=${w}:${h}:force_original_aspect_ratio=increase,crop=${w}:${h},setsar=1,fps=30,drawbox=color=black@0.52:t=fill[bg]`:'[0:v]setpts=PTS-STARTPTS,setsar=1[bg]',
-  '[bg][1:v]overlay=0:0:format=auto[base]'];
+  '[bg][1:v]overlay=0:0:format=auto'+(job.chart?'[card]':'[base]')];
+ if(job.chart)filters.push(`[card][3:v]overlay=${job.chart.x}:${job.chart.y}:eof_action=repeat:repeatlast=1:format=auto[base]`);
  if(captionAnimation==='fade'){
   filters.push('[2:v]format=rgba,fade=t=in:st=0.2:d=1:alpha=1[caption]');
   filters.push(`[base][caption]overlay=x=0:y='${captionOffset}*pow(1-clip(t-0.2,0,1),3)':format=auto,format=yuv420p[out]`);
