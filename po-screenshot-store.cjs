@@ -19,7 +19,7 @@ function createPoScreenshotStore(dataDir){
  return {
   get:()=>({batch:batch?structuredClone(batch):null,error}),
   stage(job,filename,account){
-   if(typeof filename!=='string'||filename.length>160||!['real','demo','test'].includes(account))throw fail('Выбери скриншот и счёт.');
+   if(typeof filename!=='string'||filename.length>160||!['real','demo','test'].includes(account))throw fail('Проверь файл истории.');
    const accounts=[...new Set(job.result.drafts.map(d=>d.account).filter(Boolean))];
    return save({version:1,id:randomUUID(),filename,account:accounts.length===1?accounts[0]:account,rows:job.result.drafts.map(d=>({id:randomUUID(),pair:d.pair,stake:d.stake,total:d.total,currency:d.currency,expiration:d.expiration,warnings:d.warnings}))});
   },

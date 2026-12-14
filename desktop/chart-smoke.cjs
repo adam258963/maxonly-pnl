@@ -4,7 +4,7 @@
 async function chartSmoke(){
  const $=id=>document.getElementById(id),check=(ok,message)=>{if(!ok)throw Error(message);};
  const wait=ms=>new Promise(r=>setTimeout(r,ms));
- async function settled(){for(let i=0;i<100;i++){if(!chartControl.busy)return;await wait(50);}throw Error('Chart control is locked');}
+ async function until(fn){for(let i=0;i<240;i++){if(fn())return;await wait(30);}throw Error('Timed out waiting for chart: '+$('status').textContent);}
  async function sample(side){
   const canvas=document.createElement('canvas');canvas.width=400;canvas.height=148;
   const c=canvas.getContext('2d');c.fillStyle='#1b1f2f';c.fillRect(0,0,400,148);
@@ -17,22 +17,37 @@ async function chartSmoke(){
   }
   return new File([await new Promise(r=>canvas.toBlob(r))],'chart.png',{type:'image/png'});
  }
- const id=selected.id,base=$('card').toDataURL();
- for(const view of ['editor','po','aggregate','editor']){
-  StudioUI.showView(view);check($('chart-add').getClientRects().length&&document.querySelectorAll('#chart-file').length===1,'Missing chart control in '+view);
+ const previous=selected.id,base=$('card').toDataURL(),control=chartInputs.get('/manual-trade');
+ StudioUI.source('manual');
+ for(const [view,id] of [['po','po-chart'],['aggregate','aggregate-chart'],['editor','manual-chart']]){
+  StudioUI.showView(view);check($(id).getClientRects().length&&!$('shared-preview').contains($(id)),'Missing chart control in '+view);
  }
- const dt=new DataTransfer();dt.items.add(await sample('short'));$('chart-file').files=dt.files;$('chart-file').dispatchEvent(new Event('change'));
- await settled();
- check(chartControl.active()?.direction==='short','Could not trace red entry: '+$('chart-status').textContent);
- const chart=chartControl.active();
+ for(const prefix of ['manual','screenshot','aggregate']){
+  const form=$(prefix+'-form'),picker=$(prefix+'-chart');
+  check(form.contains(picker)&&!!(picker.compareDocumentPosition(form.querySelector('button[type="submit"]'))&Node.DOCUMENT_POSITION_FOLLOWING),'Chart must precede submission in '+prefix);
+ }
+ const dt=new DataTransfer();dt.items.add(await sample('short'));control.file.files=dt.files;control.file.dispatchEvent(new Event('change'));
+ await until(()=>!control.loading);
+ const chart=control.pending;
+ check(chart?.direction==='short','Could not trace red entry: '+control.status.textContent);
  check(Math.abs(chart.points[chart.entry][0]-1500)<110&&chart.points.at(-1)[1]>6000,'Wrong entry or last price');
- await chartControl.change(await sample(null));
- check($('chart-status').textContent&&chartControl.active()?.direction==='short','Unreadable screenshot replaced an existing chart');
+ await control.change(await sample(null));
+ check(control.status.textContent&&control.pending===chart,'Unreadable screenshot replaced an existing chart');
+ try{await control.create(async()=>{throw Error('Rejected');});}catch(e){check(e.message==='Rejected','Unexpected draft error');}
+ check(control.pending===chart&&$('card').toDataURL()===base,'Draft lost on failure or previous card changed');
+ const other=chartInputs.get('/summary-card');
+ await other.change(await sample('short'));
  const clipboard=new DataTransfer();clipboard.items.add(await sample('long'));
- $('chart-controls').dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));
- await settled();check(chartControl.active()?.direction==='long','Clipboard replacement did not switch direction');
- const saved=await request('/api/state');check(saved.charts[id]?.direction==='long'&&!saved.settings.chart,'Chart must be attached to a single card');
- $('chart-replay').click();check(chartControl.motion.progress<.1,'Replay did not restart');
+ control.el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:clipboard,bubbles:true,cancelable:true}));
+ // Submit immediately, without waiting for image decoding.
+ $('manual-form').requestSubmit();
+ await until(()=>selected.id!==previous);
+ const id=selected.id,started=chartMotion.progress;
+ check(!control.pending&&other.pending?.direction==='short'&&started<.3&&!$('chart-replay').hidden,'Draft isolation or automatic animation failed');
+ other.remove.click();await until(()=>!other.loading);
+ check(!other.pending,'Removing a draft failed');
+ const saved=await request('/api/state');
+ check(saved.charts[id]?.direction==='long'&&!saved.charts[previous]&&!saved.settings.chart,'Chart attached to wrong card');
  const input=videoExport.getInput(),canvas=document.createElement('canvas');
  const {chartBox}=PnlCard.render(canvas,input.trade,input.options);
  check(chartBox.x>664&&chartBox.y+chartBox.height<383,'Chart overlaps wide card data');
@@ -42,6 +57,11 @@ async function chartSmoke(){
   return count;
  }
  check(blues(canvas.getContext('2d'))>600,'PNG did not include complete price trace');
+ const preview=$('card').getContext('2d');
+ await until(()=>chartMotion.progress>=.38);const partial=blues(preview);
+ await until(()=>chartMotion.progress===1);const complete=blues(preview);
+ $('chart-replay').click();const initial=blues(preview);
+ check(chartMotion.progress===0&&initial<partial&&partial<complete&&complete>600,'Preview did not draw gradually: '+[initial,partial,complete]);
  const video=document.createElement('video');video.muted=true;
  try{
   const result=await PnlVideo.exportCard({...input,duration:'8'});
@@ -53,8 +73,9 @@ async function chartSmoke(){
   }
   check(counts[0]<counts[1]&&counts[1]<counts[2]&&counts[2]>500&&counts[3]>counts[2]*.8,'MP4 reveal or hold failed: '+counts);
  }finally{video.removeAttribute('src');video.load();}
- $('chart-remove').click();await settled();
- check(!chartControl.active()&&!(await request('/api/state')).charts[id]&&$('card').toDataURL()===base,'Removing the chart did not restore the card');
- return {short:true,long:true,paste:true,replay:true,mp4:true,removal:true};
+ $('manual-form').requestSubmit();await until(()=>selected.id!==id);
+ const after=await request('/api/state');
+ check(!after.charts[selected.id]&&after.charts[id]?.direction==='long'&&$('chart-replay').hidden&&$('card').toDataURL()===base,'Optional chart leaked to the next card');
+ return {short:true,long:true,paste:true,replay:true,preview:[initial,partial,complete],mp4:true,removal:true};
 }
 module.exports={chartSmoke};

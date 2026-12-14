@@ -51,6 +51,7 @@ function createPocket({BrowserWindow,service,dialog}){
   target.webContents.setWindowOpenHandler(({url})=>{if(allowed(url))navigate(url);return {action:'deny'};});
   for(const name of ['will-navigate','will-redirect'])target.webContents.on(name,(event,legacyURL,_same,legacyMain)=>{if((event.isMainFrame??legacyMain)===false)return;const url=event.url||legacyURL;if(failed&&url===home){event.preventDefault();void navigate(home);return;}if(!allowed(url)){event.preventDefault();let destination='неизвестный адрес';try{destination=new URL(url).origin;}catch{}fail('Переход за пределы официального сайта остановлен: '+destination+'.');}});
   const frames=new PocketFrames((trade,live)=>{
+   if(trade.account!=='real')return;
    if(service.ingestPocket(trade,{live}))state.received++;state.lastReceived=new Date().toISOString();state.error=null;state.message='Закрытые сделки получены. История содержит только переданные сайтом сделки.';
   },message=>{state.rejected++;state.error=message;});
   const sockets=new Set();
@@ -71,10 +72,10 @@ function createPocket({BrowserWindow,service,dialog}){
   await navigate(home);
  }
  async function history({account='real',from,to}={}){
-  if(!['real','demo'].includes(account)||![from,to].every(v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v))||from>to)throw Error('Выбери счёт и период истории.');
+  if(account!=='real'||![from,to].every(v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v))||from>to)throw Error('Проверь период истории.');
   await open();
   if(!win||win.isDestroyed())throw Error('Окно Pocket закрыто.');
-  const url=new URL('https://pocketoption.com/ru/cabinet/'+(account==='demo'?'demo-trading-history/':'trading-history/'));
+  const url=new URL('https://pocketoption.com/ru/cabinet/trading-history/');
   url.search=new URLSearchParams({currency:'',date_from:from,date_to:to,asset:'',ticket:''}).toString();
   await win.loadURL(url.href);win.show();
   state.message='Открыта история. Дождись таблицы и нажми «Прочитать открытую историю» в панели.';
@@ -89,6 +90,7 @@ function createPocket({BrowserWindow,service,dialog}){
   if(result?.error){state.error=result.error;throw Error(result.error);}
   if(!result||!Array.isArray(result.rows)||result.rows.length>5000)throw Error('Некорректная таблица истории.');
   // Validate the entire visible page before any writes. Unknown values are never invented.
+  if(result.account!=='real')throw Error('Открой основную историю торговли Pocket Option.');
   const trades=result.rows.map(row=>normalizeHistory(row,result.account));
   const imported=service.ingestHistory(trades);
   state.received+=imported;state.error=null;state.message='История: прочитано '+trades.length+', добавлено '+imported+'. Импортирована только открытая страница таблицы.';

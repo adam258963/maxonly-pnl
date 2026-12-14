@@ -14,13 +14,13 @@ async function screenshotSmoke(fixtures){
  const before=await(await fetch('/api/state')).json();
  await upload(fixtures.compact);
  check($('pair').value==='NZD/JPY OTC'&&$('stake').value==='200.00'&&$('total').value==='384.00','Compact screenshot amounts incorrectly filled');
- check($('account').value===''&&$('expiration').value==='','Missing mode/expiration was invented');
+ check(!$('account')&&$('chart').getClientRects().length&&$('expiration').value==='','Expected optional chart and empty expiration');
  check((await(await fetch('/api/state')).json()).trades.length===before.trades.length,'OCR implicitly saved a trade');
- $('account').value='test';$('form').requestSubmit();
+ $('form').requestSubmit();
  await until(()=>$('save').disabled);await until(()=>!$('save').disabled);
  check($('status').textContent.includes('Карточка создана'),'Import did not create card: '+$('status').textContent);
  let state=await(await fetch('/api/state')).json();const first=state.trades.find(t=>t.source==='SCREENSHOT'&&t.pair==='NZD/JPY OTC');
- check(first&&first.account==='test'&&first.total===38400&&first.profit===18400,'Screenshot provenance or gross payout wrong');
+ check(first&&first.account==='real'&&first.total===38400&&first.profit===18400,'Screenshot provenance or gross payout wrong');
  check(!document.getElementById('card').hidden&&document.getElementById('report-source').value==='screenshot','Imported card/history not selected');
  $('form').requestSubmit();await until(()=>$('save').disabled);await until(()=>!$('save').disabled);
  check((await(await fetch('/api/state')).json()).trades.length===state.trades.length+1,'Repeat generation was blocked');
@@ -30,7 +30,7 @@ async function screenshotSmoke(fixtures){
  // Confirm JPEG conversion, Russian text, and non-horizontal layout.
  const blob=new Blob([Uint8Array.from(atob(fixtures.vertical),c=>c.charCodeAt(0))],{type:'image/png'}),image=await createImageBitmap(blob),canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;canvas.getContext('2d').drawImage(image,0,0);image.close();
  await upload(canvas.toDataURL('image/jpeg',.95).split(',')[1],'vertical.jpg','image/jpeg');
- check($('pair').value==='AUD/NZD OTC'&&$('stake').value==='100.00'&&$('total').value==='192.00'&&$('currency').value==='RUB'&&$('account').value==='demo'&&$('expiration').value==='3','Vertical Russian/JPEG fields wrong');
+ check($('pair').value==='AUD/NZD OTC'&&$('stake').value==='100.00'&&$('total').value==='192.00'&&$('currency').value==='RUB'&&$('expiration').value==='3','Vertical Russian/JPEG fields wrong');
  await upload(fixtures.list);
  check($('candidate').options.length===2,'Trade list was not separated');$('candidate').value='1';$('candidate').dispatchEvent(new Event('change'));
  check($('pair').value==='GBP/JPY OTC'&&$('stake').value==='100.00'&&$('total').value==='0.00','Selected loss was not filled');

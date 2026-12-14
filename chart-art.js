@@ -59,12 +59,20 @@
   start(chart){
    this.stop();
    if(!chart){this.onFrame();return;}
-   const started=root.performance.now();
-   const tick=()=>{
-    this.frame=null;this.progress=Math.min(1,(root.performance.now()-started)/(duration*1000));this.onFrame();
+   // The first paint is empty, even if rendering or loading media blocks
+   // the UI thread. Cap long gaps so a stalled tab cannot skip the reveal.
+   this.progress=0;this.onFrame();
+   let last=null;
+   const tick=now=>{
+    this.frame=null;
+    if(last!==null){
+     this.progress=Math.min(1,this.progress+Math.max(0,Math.min(80,now-last))/(duration*1000));
+     this.onFrame();
+    }
+    last=now;
     if(this.progress<1)this.frame=root.requestAnimationFrame(tick);
    };
-   tick();
+   this.frame=root.requestAnimationFrame(tick);
   }
  }
  root.ChartArt={draw,bounds,duration,Motion};

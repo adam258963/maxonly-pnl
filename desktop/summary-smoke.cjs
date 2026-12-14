@@ -8,8 +8,8 @@ async function summarySmoke(){
  $('aggregate-pair').value=pairs.join(', ');$('aggregate-pair').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}));
  check($('aggregate-pairs').children.length===12,'Bulk add lost pairs');
  $('aggregate-pair').value='EUR/CAD';$('aggregate-add').click();check($('aggregate-pairs').children.length===12&&$('aggregate-status').classList.contains('error'),'Pair limit should explain instead of truncate');$('aggregate-pair').value='';
- $('aggregate-stake').value='1000';$('aggregate-total').value='1920';$('aggregate-account').value='test';$('aggregate-form').requestSubmit();await until(()=>summaryCards.busy);await until(()=>!summaryCards.busy);
- check(selected?.source==='SUMMARY'&&selected.pairs.length===12&&selected.total===192000,'Aggregate amounts or all pairs not saved');
+ $('aggregate-stake').value='1000';$('aggregate-total').value='1920';$('aggregate-form').requestSubmit();await until(()=>summaryCards.busy);await until(()=>!summaryCards.busy);
+ check(selected?.source==='SUMMARY'&&selected.account==='real'&&selected.pairs.length===12&&selected.total===192000,'Aggregate amounts or all pairs not saved');
  const firstId=selected.id,rendered=[];
  for(const format of ['wide','story'])for(const title of [{titleMode:'pairs',pairs},{titleMode:'text',headline:'W'.repeat(120)}]){
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d'),calls=[],fill=ctx.fillText;
@@ -22,7 +22,7 @@ async function summarySmoke(){
   const money=calls.filter(c=>c.text==='$1,000.00')[0],caption=calls.filter(c=>c.text.startsWith('Мой план'))[0];check(money.bottom<caption.top,'Caption overlaps total invested');
   if(title.titleMode==='pairs')rendered.push({format,png:canvas.toDataURL('image/png')});
  }
- check(!PnlStats.select(trades,{day:PnlStats.localDay(new Date()),period:'day',account:'test',currency:'USD',source:'manual'}).some(t=>t.id===firstId),'Aggregate counted as individual trade');
+ check(!PnlStats.select(trades,{day:PnlStats.localDay(new Date()),period:'day',account:'real',currency:'USD',source:'manual'}).some(t=>t.id===firstId),'Aggregate counted as individual trade');
  $('aggregate-mode').value='text';$('aggregate-mode').dispatchEvent(new Event('change'));$('aggregate-headline').value='Несколько сделок — один результат 🚀';$('aggregate-total').value='0';$('aggregate-form').requestSubmit();await until(()=>summaryCards.busy);await until(()=>!summaryCards.busy);
  check(selected.titleMode==='text'&&selected.pair.includes('один результат')&&selected.total===0,'Custom phrase or zero payout failed');
  StudioUI.showView('editor');check($('appearance-options').parentElement.id==='editor-appearance-mount','Appearance did not return to editor');StudioUI.showView('aggregate');

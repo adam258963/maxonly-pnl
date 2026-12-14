@@ -4,18 +4,26 @@ let token='',trades=[],settings={theme:'orbit',format:'wide',nickname:'МаксO
 const background=new BackgroundMedia({onFrame:renderPreview,onError:e=>status(e.message,true)});
 const captionMotion=new CaptionMotion({onFrame:renderPreview});
 const backgroundTransport=new BackgroundTransport(background);
-const chartControl=new ChartControl({
- getId:()=>selected?.id||null,onFrame:renderPreview,
- save:async(id,chart)=>{await request('/card-chart',{method:'POST',data:{id,chart}});await refresh();}
-});
-// A draft belongs only to the next successful creation, never a settings
-// update, a batch import, or a replay of an existing card.
+let charts={};
+const chartMotion=new ChartArt.Motion(renderPreview);
+const chartInputs=new Map([
+ ['/manual-trade',new ChartControl($('manual-chart'))],
+ ['/summary-card',new ChartControl($('aggregate-chart'))],
+ ['/po-screenshots/card',new ChartControl($('po-chart'))],
+ ['/screenshot-trade',new ChartControl($('screenshot-chart'))]
+]);
 function cardRequest(route,options){
- if(!['/manual-trade','/summary-card','/po-screenshots/card','/screenshot-trade'].includes(route))return request(route,options);
- return chartControl.create(chart=>request(route,chart?{...options,data:{...options.data,chart}}:options));
+ const input=chartInputs.get(route);
+ if(!input)return request(route,options);
+ return input.create(async chart=>{
+  const result=await request(route,chart?{...options,data:{...options.data,chart}}:options);
+  // A concurrent SSE refresh can supersede the state request after this POST.
+  if(chart&&!result.duplicate)charts[result.trade.id]=chart;
+  return result;
+ });
 }
 function captionOptions(){return {caption:$('caption').value,captionAnimation:$('caption-animation').value,captionPositions:{...captionPositions}};}
-function renderPreview(){captionBounds=selected?PnlCard.render($('card'),selected,{...settings,...captionOptions(),...chartControl.options(selected.id),captionProgress:captionMotion.progress,avatar,backgroundMedia:background.element}).caption:null;captionDrag.update();backgroundTransport.update();}
+function renderPreview(){captionBounds=selected?PnlCard.render($('card'),selected,{...settings,...captionOptions(),chart:charts[selected.id],chartProgress:chartMotion.progress,captionProgress:captionMotion.progress,avatar,backgroundMedia:background.element}).caption:null;captionDrag.update();backgroundTransport.update();}
 const captionDrag=new CaptionDrag($('card'),{getBounds:()=>captionBounds,onStart:()=>{captionMotion.stop();renderPreview();},onChange:position=>{captionPositions={...captionPositions,[settings.format==='story'?'story':'wide']:position};captionDirty=true;renderPreview();},onEnd:()=>status('Позиция текста изменена. Нажми «Применить оформление» для OBS.')});
 $('caption-reset').addEventListener('click',()=>{captionDrag.cancel();captionPositions={...captionPositions,[settings.format==='story'?'story':'wide']:null};captionDirty=true;captionMotion.stop();renderPreview();status('Текст возвращён вниз. Нажми «Применить оформление».');});
 for(const id of ['caption','caption-animation'])$(id).addEventListener('input',()=>{captionDirty=true;captionMotion.start(captionOptions());});
@@ -24,17 +32,39 @@ async function loadBackground(){try{await background.load(settings);}catch(e){st
 let statusTimer;
 function status(message,error=false){clearTimeout(statusTimer);$('status').textContent=message;$('status').classList.toggle('error',error);if(!error)statusTimer=setTimeout(()=>{$('status').textContent='';},7000);}
 async function request(route,{method='GET',data,raw,type}={}){const headers={};if(method==='POST'){headers['X-Pnl-Token']=token;headers['Content-Type']=type||'application/json';}const res=await fetch(route,{method,headers,body:raw|| (data===undefined?undefined:JSON.stringify(data))});const result=await res.json();if(!res.ok)throw Error(result.error||`HTTP ${res.status}`);return result;}
-const videoExport=new VideoExportControl({available:false,getInput:()=>{if(!selected)throw Error('Выбери сделку в истории.');return {trade:selected,options:{...settings,...captionOptions(),chart:chartControl.charts[selected.id],avatar,backgroundMedia:background.element}};}});
-function preview(){if(!selected)return;$('card').hidden=false;$('empty-preview').hidden=true;renderPreview();$('dimensions').textContent=`${$('card').width} × ${$('card').height}`;$('selected-label').textContent=selected.pair+' · '+PnlCard.money(selected.total,selected.currency);$('show').disabled=$('download').disabled=false;videoExport.setAvailable(true);}
+const videoExport=new VideoExportControl({available:false,getInput:()=>{if(!selected)throw Error('Выбери сделку в истории.');return {trade:selected,options:{...settings,...captionOptions(),chart:charts[selected.id],avatar,backgroundMedia:background.element}};}});
+function preview(){
+ if(!selected)return;
+ const hasChart=!!charts[selected.id];
+ $('chart-replay').hidden=!hasChart;
+ $('download-video').textContent=hasChart?'Скачать видео с анимацией':'Скачать видео';
+ $('download').textContent=hasChart?'Скачать PNG без анимации':'Скачать PNG';
+ $('card').hidden=false;$('empty-preview').hidden=true;renderPreview();$('dimensions').textContent=`${$('card').width} × ${$('card').height}`;$('selected-label').textContent=selected.pair+' · '+PnlCard.money(selected.total,selected.currency);$('show').disabled=$('download').disabled=false;videoExport.setAvailable(true);}
 function loadAvatar(){const revision=++avatarLoad,img=new Image();img.onload=()=>{if(revision===avatarLoad){avatar=img;preview();}};img.onerror=()=>{if(revision===avatarLoad){avatar=null;preview();}};img.src='/avatar.png?v='+settings.avatarVersion;}
-function choose(t,{view=t?.source==='SUMMARY'?'aggregate':'editor'}={}){if(!t)return;StudioUI.showView(view);selected=t;chartControl.open();preview();captionMotion.start(captionOptions());renderHistory();}
-async function download(t){await background.load(settings);TradeData.validateTrade(t);const c=document.createElement('canvas');PnlCard.render(c,t,{...settings,...captionOptions(),chart:chartControl.charts[t.id],avatar,backgroundMedia:background.element});c.toBlob(blob=>{if(!blob)return status('Не удалось создать PNG.',true);const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=`${t.id}-${t.account}-${settings.theme}-${c.width}x${c.height}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status('PNG подготовлен.');},'image/png');}
+function replay(){
+ if(!selected)return;
+ const chart=charts[selected.id];
+ chartMotion.start(chart);
+ captionMotion.start(captionOptions());
+ if(chart){
+  $('card').scrollIntoView({block:'nearest',behavior:'instant'});
+  if(background.element?.tagName==='VIDEO')background.play(true).catch(e=>status(e.message,true));
+ }
+}
+$('chart-replay').addEventListener('click',replay);
+function choose(t,{view=t?.source==='SUMMARY'?'aggregate':'editor'}={}){
+ if(!t)return;
+ StudioUI.showView(view);selected=t;
+ $('card').hidden=false;$('empty-preview').hidden=true;
+ replay();preview();renderHistory();
+}
+async function download(t){await background.load(settings);TradeData.validateTrade(t);const c=document.createElement('canvas');PnlCard.render(c,t,{...settings,...captionOptions(),chart:charts[t.id],avatar,backgroundMedia:background.element});c.toBlob(blob=>{if(!blob)return status('Не удалось создать PNG.',true);const a=document.createElement('a'),url=URL.createObjectURL(blob);a.href=url;a.download=`MaxOnly-${Date.now()}-${settings.theme}-${c.width}x${c.height}.png`;a.click();setTimeout(()=>URL.revokeObjectURL(url),30000);status('PNG подготовлен.');},'image/png');}
 $('report-date').value=PnlStats.localDay(new Date());
-function filtered(){return PnlStats.select(trades,{day:$('report-date').value,period:$('period').value,account:$('report-account').value,currency:$('report-currency').value,source:$('report-source').value});}
-function clearSelection(){videoExport.setAvailable(false);captionMotion.stop();captionDrag.cancel();selected=null;chartControl.open();captionBounds=null;captionDrag.update();$('card').hidden=true;$('empty-preview').hidden=false;$('show').disabled=$('download').disabled=true;$('selected-label').textContent='Выбери сделку в истории';}
+function filtered(){return PnlStats.select(trades,{day:$('report-date').value,period:$('period').value,account:'real',currency:$('report-currency').value,source:$('report-source').value});}
+function clearSelection(){videoExport.setAvailable(false);captionMotion.stop();captionDrag.cancel();selected=null;chartMotion.stop();$('chart-replay').hidden=true;captionBounds=null;captionDrag.update();$('card').hidden=true;$('empty-preview').hidden=false;$('show').disabled=$('download').disabled=true;$('selected-label').textContent='Выбери сделку в истории';}
 function reports(rows){const r=PnlStats.range($('report-date').value,$('period').value),last=new Date(r.end);last.setDate(last.getDate()-1);$('report-range').textContent=PnlStats.localDay(r.start)+' — '+PnlStats.localDay(last)+' · '+($('report-source').value==='history'?'время истории Pocket':Intl.DateTimeFormat().resolvedOptions().timeZone)+' · неделя с понедельника';const v=PnlStats.summarize(rows);$('summary').replaceChildren();for(const [label,value] of [['Сделок',v.count],['Чистый профит',PnlCard.signed(v.profit,$('report-currency').value)],['Сумма сделок',PnlCard.money(v.stake,$('report-currency').value)],['Выплаты',PnlCard.money(v.total,$('report-currency').value)],['Побед / убытков / возвратов',v.wins+' / '+v.losses+' / '+v.refunds],['Процент побед',v.winRate===null?'—':v.winRate.toFixed(1)+'%'],['Доходность сделок',v.roi===null?'—':v.roi.toFixed(2)+'%']]){const box=document.createElement('div'),caption=document.createElement('small'),number=document.createElement('strong');caption.textContent=label;number.textContent=String(value);box.append(caption,number);$('summary').append(box);}}
-function renderHistory(){const rows=filtered();reports(rows);$('trades').replaceChildren();$('empty-history').hidden=rows.length>0;$('empty-history').textContent='За выбранный период сделок нет.';$('more').hidden=rows.length<=visibleCount;for(const t of rows.slice(0,visibleCount)){const row=document.createElement('tr');if(t.source==='SCREENSHOT')row.title='Дата импорта скриншота, не время закрытия сделки';row.classList.toggle('selected',selected?.id===t.id);const values=[t.source==='POCKET_HISTORY'?t.closedAt:new Date(t.closedAt).toLocaleString('ru-RU'),t.pair,t.source==='SCREENSHOT'?'СКРИНШОТ / '+t.account.toUpperCase():t.source==='MANUAL'?'ВРУЧНУЮ / '+t.account.toUpperCase():t.source==='TEST'?(t.account==='demo'?'TEST / DEMO':'TEST'):(t.account==='demo'?'DEMO':'РЕАЛЬНЫЙ'),PnlCard.money(t.stake,t.currency),PnlCard.signed(t.profit,t.currency)];values.forEach((value,i)=>{const td=document.createElement('td');if(i===1){const b=document.createElement('button');b.className='row-select';b.textContent=value;b.addEventListener('click',e=>{e.stopPropagation();choose(t);});td.append(b);}else td.textContent=value;if(i===2)td.className='pill';if(i===4)td.className=t.profit<0?'negative':'positive';row.append(td);});const td=document.createElement('td'),b=document.createElement('button');b.className='row-download';b.textContent='PNG ↓';b.setAttribute('aria-label','Скачать '+t.id);b.addEventListener('click',e=>{e.stopPropagation();download(t).catch(e=>status(e.message,true));});td.append(b);row.append(td);row.addEventListener('click',()=>choose(t));$('trades').append(row);}}
-async function refresh(){const revision=++refreshRevision,s=await request('/api/state');if(revision!==refreshRevision)return;s.trades.forEach(TradeData.validateTrade);const changed=settings.avatarVersion!==s.settings.avatarVersion;trades=s.trades;settings=s.settings;['theme','format','nickname'].forEach(k=>$(k).value=settings[k]);if(!captionDirty){$('caption').value=settings.caption||'';$('caption-animation').value=settings.captionAnimation||'fade';captionPositions={wide:null,story:null,...settings.captionPositions};}if(selected)selected=trades.find(t=>t.id===selected.id)||null;chartControl.charts=s.charts||{};chartControl.sync();$('auto-show').checked=settings.autoShow!==false;if(changed)loadAvatar();await loadBackground();preview();renderHistory();summaryCards.update(trades);}
+function renderHistory(){const rows=filtered();reports(rows);$('trades').replaceChildren();$('empty-history').hidden=rows.length>0;$('empty-history').textContent='За выбранный период сделок нет.';$('more').hidden=rows.length<=visibleCount;for(const t of rows.slice(0,visibleCount)){const row=document.createElement('tr');if(t.source==='SCREENSHOT')row.title='Дата импорта скриншота, не время закрытия сделки';row.classList.toggle('selected',selected?.id===t.id);const values=[t.source==='POCKET_HISTORY'?t.closedAt:new Date(t.closedAt).toLocaleString('ru-RU'),t.pair,t.source==='SCREENSHOT'?'Скриншот':t.source==='MANUAL'?'Вручную':'Pocket Option',PnlCard.money(t.stake,t.currency),PnlCard.signed(t.profit,t.currency)];values.forEach((value,i)=>{const td=document.createElement('td');if(i===1){const b=document.createElement('button');b.className='row-select';b.textContent=value;b.addEventListener('click',e=>{e.stopPropagation();choose(t);});td.append(b);}else td.textContent=value;if(i===2)td.className='pill';if(i===4)td.className=t.profit<0?'negative':'positive';row.append(td);});const td=document.createElement('td'),b=document.createElement('button');b.className='row-download';b.textContent='PNG ↓';b.setAttribute('aria-label','Скачать '+t.pair);b.addEventListener('click',e=>{e.stopPropagation();download(t).catch(e=>status(e.message,true));});td.append(b);row.append(td);row.addEventListener('click',()=>choose(t));$('trades').append(row);}}
+async function refresh(){const revision=++refreshRevision,s=await request('/api/state');if(revision!==refreshRevision)return;s.trades.forEach(TradeData.validateTrade);const changed=settings.avatarVersion!==s.settings.avatarVersion;trades=s.trades;settings=s.settings;['theme','format','nickname'].forEach(k=>$(k).value=settings[k]);if(!captionDirty){$('caption').value=settings.caption||'';$('caption-animation').value=settings.captionAnimation||'fade';captionPositions={wide:null,story:null,...settings.captionPositions};}if(selected)selected=trades.find(t=>t.id===selected.id)||null;charts=s.charts||{};$('auto-show').checked=settings.autoShow!==false;if(changed)loadAvatar();await loadBackground();preview();renderHistory();summaryCards.update(trades);}
 function action(fn){return async event=>{event?.preventDefault();try{await fn();}catch(e){status(e.message,true);}};}
 let backgroundBusy=false;
 function lockBackground(busy){backgroundBusy=busy;for(const id of ['theme','background-file','background-photo','background-video'])$(id).disabled=busy;document.querySelectorAll('#settings-form button[type="submit"],button[form="settings-form"]').forEach(button=>button.disabled=busy);$('background-controls').setAttribute('aria-busy',String(busy));}
@@ -52,13 +82,13 @@ $('theme').addEventListener('change',action(async()=>{
  finally{lockBackground(false);}
 }));
 $('manual-form').addEventListener('submit',action(async()=>{
- const button=$('manual-form').querySelector('button');button.disabled=true;
+ const button=$('manual-form').querySelector('button[type="submit"]');button.disabled=true;
  try{
   const cents=id=>{const raw=$(id).value;if(!/^\d+(?:\.\d{1,2})?$/.test(raw))throw Error('Укажи сумму с точностью до копеек/центов.');const [whole,part='']=raw.split('.');const value=Number(whole)*100+Number(part.padEnd(2,'0'));if(!Number.isSafeInteger(value))throw Error('Слишком большая сумма.');return value;};
-  const stake=cents('manual-stake'),total=cents('manual-total'),trade={id:'MANUAL-'+crypto.randomUUID(),source:'MANUAL',status:'closed',account:$('manual-account').value,pair:$('manual-pair').value.trim().toUpperCase(),currency:$('manual-currency').value,expiration:$('manual-expiration-unit').value+$('manual-expiration').value,stake,total,profit:total-stake,closedAt:new Date().toISOString()};
+  const stake=cents('manual-stake'),total=cents('manual-total'),trade={id:'MANUAL-'+crypto.randomUUID(),source:'MANUAL',status:'closed',account:'real',pair:$('manual-pair').value.trim().toUpperCase(),currency:$('manual-currency').value,expiration:$('manual-expiration-unit').value+$('manual-expiration').value,stake,total,profit:total-stake,closedAt:new Date().toISOString()};
   await cardRequest('/manual-trade',{method:'POST',data:trade});
-  $('report-date').value=PnlStats.localDay(new Date());$('report-source').value='manual';$('report-account').value=trade.account;$('report-currency').value=trade.currency;
-  await refresh();choose(trades.find(t=>t.id===trade.id));status('Карточка создана. Можно скачать картинку или видео.');
+  $('report-date').value=PnlStats.localDay(new Date());$('report-source').value='manual';$('report-currency').value=trade.currency;
+  await refresh();choose(trade);status('Карточка создана. Можно скачать картинку или видео.');
  }finally{button.disabled=false;}
 }));
 $('background-file').addEventListener('change',action(async()=>{
@@ -75,17 +105,17 @@ $('copy-url').addEventListener('click',action(async()=>{try{await navigator.clip
 async function boot(){const session=await request('/api/session');token=session.token;$('obs-url').value=session.origin+'/overlay.html';await refresh();loadAvatar();const source=new EventSource('/events');source.addEventListener('ready',()=>{$('connection').textContent='СЕРВЕР ПОДКЛЮЧЁН';request('/api/session').then(s=>{token=s.token;return refresh();}).catch(e=>status(e.message,true));});source.addEventListener('history',()=>{refresh().catch(e=>status(e.message,true));});source.addEventListener('trade',()=>{refresh().catch(e=>status(e.message,true));});source.addEventListener('reset',()=>status('Сервер перезапущен или пропущено много событий. История доступна, повторный показ через кнопку OBS.'));source.onerror=()=>{$('connection').textContent='ПЕРЕПОДКЛЮЧЕНИЕ';};}
 boot().catch(e=>status(e.message,true));
 
-$('pocket-history').addEventListener('click',action(async()=>{const account=$('report-account').value;if(!['real','demo'].includes(account))throw Error('Выбери реальный счёт или DEMO.');const r=PnlStats.range($('report-date').value,$('period').value),last=new Date(r.end);last.setDate(last.getDate()-1);await request('/pocket/history',{method:'POST',data:{account,from:PnlStats.localDay(r.start),to:PnlStats.localDay(last)}});await health();}));
-$('pocket-read').addEventListener('click',action(async()=>{const r=await request('/pocket/read-history',{method:'POST',data:{}});$('report-account').value=r.account;$('report-source').value='history';if(r.currencies?.length===1)$('report-currency').value=r.currencies[0];await refresh();await health();StudioUI.showView('history');status('Прочитано '+r.read+' сделок. Новых: '+r.imported+'. Выбери валюту и дату для просмотра.');}));
+$('pocket-history').addEventListener('click',action(async()=>{const account='real';const r=PnlStats.range($('report-date').value,$('period').value),last=new Date(r.end);last.setDate(last.getDate()-1);await request('/pocket/history',{method:'POST',data:{account,from:PnlStats.localDay(r.start),to:PnlStats.localDay(last)}});await health();}));
+$('pocket-read').addEventListener('click',action(async()=>{const r=await request('/pocket/read-history',{method:'POST',data:{}});$('report-source').value='history';if(r.currencies?.length===1)$('report-currency').value=r.currencies[0];await refresh();await health();StudioUI.showView('history');status('Прочитано '+r.read+' сделок. Новых: '+r.imported+'. Выбери валюту и дату для просмотра.');}));
 $('pocket-open').addEventListener('click',action(async()=>{await request('/pocket/open',{method:'POST',data:{}});await health();}));
 $('pocket-stop').addEventListener('click',action(async()=>{await request('/pocket/disconnect',{method:'POST',data:{}});await health();}));
 async function health(){try{const h=await request('/api/health');$('health').textContent=h.overlays?'OBS подключён ('+h.overlays+').':'OBS не подключён. Добавь ссылку ниже в источник «Браузер».';const p=h.pocket||{};$('pocket-open').disabled=!p.available;$('pocket-status').textContent=(p.message||'')+(p.error?' Ошибка: '+p.error:'')+(p.received?' Получено: '+p.received+'.':'');}catch{$('health').textContent='Нет связи с локальным сервером.';}}
 health();setInterval(health,3000);
 
-for(const id of ['period','report-date','report-account','report-currency','report-source'])$(id).addEventListener('change',action(()=>{if(!$('report-date').value)return;visibleCount=100;renderHistory();}));
+for(const id of ['period','report-date','report-currency','report-source'])$(id).addEventListener('change',action(()=>{if(!$('report-date').value)return;visibleCount=100;renderHistory();}));
 
-const screenshotImport=new ScreenshotImport({request:cardRequest,onSaved:async trade=>{const date=new Date(trade.closedAt);$('report-date').value=PnlStats.localDay(date);$('report-source').value='screenshot';$('report-account').value=trade.account;$('report-currency').value=trade.currency;await refresh();choose(trades.find(t=>t.id===trade.id));}});
+const screenshotImport=new ScreenshotImport({request:cardRequest,onSaved:async trade=>{const date=new Date(trade.closedAt);$('report-date').value=PnlStats.localDay(date);$('report-source').value='screenshot';$('report-currency').value=trade.currency;await refresh();choose(trade);}});
 
-const poScreenshotList=new PoScreenshotList({request:cardRequest,onCreated:async trade=>{const date=new Date(trade.closedAt);$('report-date').value=PnlStats.localDay(date);$('report-source').value='screenshot';$('report-account').value=trade.account;$('report-currency').value=trade.currency;await refresh();choose(trades.find(t=>t.id===trade.id),{view:'po'});}});
+const poScreenshotList=new PoScreenshotList({request:cardRequest,onCreated:async trade=>{const date=new Date(trade.closedAt);$('report-date').value=PnlStats.localDay(date);$('report-source').value='screenshot';$('report-currency').value=trade.currency;await refresh();choose(trade,{view:'po'});}});
 
-const summaryCards=new SummaryCards({request:cardRequest,onCreated:async trade=>{await refresh();choose(trades.find(t=>t.id===trade.id));},onSelect:trade=>choose(trade)});
+const summaryCards=new SummaryCards({request:cardRequest,onCreated:async trade=>{await refresh();choose(trade);},onSelect:trade=>choose(trade)});

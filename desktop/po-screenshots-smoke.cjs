@@ -9,12 +9,12 @@ async function poScreenshotsSmoke(fixtures){
  check($('rows').children.length===2,'List should contain both screenshot trades');
  check($('rows').children[0].textContent.includes('$384.00')&&$('rows').children[1].textContent.includes('$0.00'),'PO list uses the wrong gross payout');
  check((await(await fetch('/api/state')).json()).trades.length===old.trades.length,'Uploading a list must not save every trade');
- $('account').value='test';$('rows').children[1].querySelector('.po-plus').click();await until(()=>poScreenshotList.busy==='creating');await until(()=>!poScreenshotList.busy);
- let state=await(await fetch('/api/state')).json();check(state.trades.length===old.trades.length+1&&state.trades.at(-1).pair==='GBP/JPY OTC'&&state.trades.at(-1).total===0,'Plus picked another row or dropped zero payout');
+ $('rows').children[1].querySelector('.po-plus').click();await until(()=>poScreenshotList.busy==='creating');await until(()=>!poScreenshotList.busy);
+ let state=await(await fetch('/api/state')).json();check(state.trades.length===old.trades.length+1&&state.trades.at(-1).account==='real'&&state.trades.at(-1).pair==='GBP/JPY OTC'&&state.trades.at(-1).total===0,'Plus picked another row or dropped zero payout');
  check(!$('screen').hidden&&document.getElementById('selected-label').textContent.includes('GBP/JPY OTC'),'Plus left the list instead of showing the selected card beside it');
  $('rows').children[0].querySelector('.po-plus').click();await until(()=>!!poScreenshotList.busy);await until(()=>!poScreenshotList.busy);
  check(document.getElementById('selected-label').textContent.includes('EUR/USD OTC'),'Second plus did not change the preview');
- $('rows').children[0].querySelector('.po-pair').click();check($('edit').open,'Row editor did not open');
+ $('rows').children[0].querySelector('.po-pair').click();check($('edit').open&&$('edit-form').contains($('chart')),'Row editor did not open');
  $('edit-total').value='400.00';$('edit-form').requestSubmit();await until(()=>!!poScreenshotList.busy);await until(()=>!poScreenshotList.busy);
  check(!$('edit').open&&$('rows').children[0].textContent.includes('$400.00'),'Correction did not update only its row');
  check($('rows').children[1].textContent.includes('$0.00'),'Editing one row changed another');

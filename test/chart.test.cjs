@@ -44,3 +44,29 @@ test('charts are saved per card, never change trade data and are snapshotted for
   assert.equal((await post('/card-chart',{id,chart:null})).status,200);assert.deepEqual((await state()).charts,{});
  }finally{abort.abort();await close();fs.rmSync(dataDir,{recursive:true,force:true});}
 });
+
+test('chart starts empty, survives a slow paint, and cancels earlier frames on replay',()=>{
+ const frames=new Map(),painted=[];let next=0;
+ const window={
+  requestAnimationFrame(fn){frames.set(++next,fn);return next;},
+  cancelAnimationFrame(id){frames.delete(id);}
+ };
+ require('node:vm').runInNewContext(fs.readFileSync(require.resolve('../chart-art.js'),'utf8'),window);
+ const motion=new window.ChartArt.Motion(()=>painted.push(motion.progress));
+ function tick(now){
+  assert.equal(frames.size,1);
+  const [[id,fn]]=[...frames];frames.delete(id);fn(now);
+ }
+ motion.start(chart);
+ assert.deepEqual(painted,[0]);
+ tick(5000);tick(10000);
+ assert.ok(motion.progress>0&&motion.progress<.1);
+ motion.start(chart);assert.equal(painted.at(-1),0);
+ tick(11000);
+ for(let i=1;i<=25;i++)tick(11000+40*i);
+ assert.ok(motion.progress>.4&&motion.progress<.5);
+ for(let i=26;frames.size&&i<=60;i++)tick(11000+40*i);
+ assert.equal(motion.progress,1);assert.equal(frames.size,0);
+ motion.start(chart);motion.start(null);
+ assert.equal(frames.size,0);assert.equal(motion.progress,1);
+});

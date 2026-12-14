@@ -66,10 +66,10 @@ class ScreenshotImport{
   }catch(e){if(generation===this.generation)this.message(e.message,true);}
   finally{if(generation===this.generation)this.setBusy(false);}
  }
- remember(){const d=this.drafts[this.index];if(!d)return;d.edited=Object.fromEntries(['pair','stake','total','account','currency','expiration','unit'].map(k=>[k,this.el(k).value]));}
+ remember(){const d=this.drafts[this.index];if(!d)return;d.edited=Object.fromEntries(['pair','stake','total','currency','expiration','unit'].map(k=>[k,this.el(k).value]));}
  fill(){
   const d=this.drafts[this.index],expiry=/^([SMHD])(\d+)$/.exec(d.expiration||'');
-  const values=d.edited||{pair:d.pair,stake:d.stake===null?'':(d.stake/100).toFixed(2),total:d.total===null?'':(d.total/100).toFixed(2),account:d.account||'',currency:d.currency||'',expiration:expiry?.[2]||'',unit:expiry?.[1]||'S'};
+  const values=d.edited||{pair:d.pair,stake:d.stake===null?'':(d.stake/100).toFixed(2),total:d.total===null?'':(d.total/100).toFixed(2),currency:d.currency||'',expiration:expiry?.[2]||'',unit:expiry?.[1]||'S'};
   for(const [k,v]of Object.entries(values))this.el(k).value=v;
   this.el('warnings').textContent=d.warnings.join(' ');this.el('net').textContent=d.net===null?'':'Чистая прибыль на скриншоте: '+(d.net/100).toFixed(2)+' '+(d.currency||'')+'. На карточке крупно будет полная выплата.';
  }
@@ -77,7 +77,7 @@ class ScreenshotImport{
   const button=this.el('save');if(button.disabled)return;button.disabled=true;
   try{
    const cents=id=>{const value=this.el(id).value;if(!/^\d+(?:\.\d{1,2})?$/.test(value))throw Error('Введи суммы с точностью до копеек/центов.');const [whole,fraction='']=value.split('.');return Number(whole)*100+Number(fraction.padEnd(2,'0'));};
-   const data={jobId:this.job,index:this.index,account:this.el('account').value,pair:this.el('pair').value.trim().toUpperCase(),currency:this.el('currency').value,stake:cents('stake'),total:cents('total')};
+   const data={jobId:this.job,index:this.index,account:'real',pair:this.el('pair').value.trim().toUpperCase(),currency:this.el('currency').value,stake:cents('stake'),total:cents('total')};
    if(this.el('expiration').value)data.expiration=this.el('unit').value+this.el('expiration').value;
    const result=await this.request('/screenshot-trade',{method:'POST',data});await this.onSaved(result.trade);
    this.message('Карточка создана. Можно скачать или изменить поля и создать ещё одну.');

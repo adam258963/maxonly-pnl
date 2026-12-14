@@ -26,7 +26,7 @@
   read(){
    const money=id=>{const value=this.$(id).value.replace(',','.');if(!/^\d+(?:\.\d{1,2})?$/.test(value))throw Error('Укажи обе суммы с точностью до копеек/центов.');const [whole,part='']=value.split('.');return Number(whole)*100+Number(part.padEnd(2,'0'));};
    const stake=money('stake'),total=money('total');
-   return TradeData.validateTrade({id:'SUMMARY-'+crypto.randomUUID(),source:'SUMMARY',status:'closed',closedAt:new Date().toISOString(),account:this.$('account').value,currency:this.$('currency').value,titleMode:this.$('mode').value,pairs:[...this.pairs],headline:this.$('headline').value.replace(/\s+/g,' ').trim(),stake,total,profit:total-stake});
+   return TradeData.validateTrade({id:'SUMMARY-'+crypto.randomUUID(),source:'SUMMARY',status:'closed',closedAt:new Date().toISOString(),account:'real',currency:this.$('currency').value,titleMode:this.$('mode').value,pairs:[...this.pairs],headline:this.$('headline').value.replace(/\s+/g,' ').trim(),stake,total,profit:total-stake});
   }
   async create(){
    if(this.busy)return;
@@ -39,7 +39,7 @@
   }
   load(trade){
    this.pairs=[...trade.pairs];this.$('pair').value='';this.$('mode').value=trade.titleMode;this.$('headline').value=trade.headline;
-   this.$('stake').value=(trade.stake/100).toFixed(2);this.$('total').value=(trade.total/100).toFixed(2);this.$('currency').value=trade.currency;this.$('account').value=trade.account;
+   this.$('stake').value=(trade.stake/100).toFixed(2);this.$('total').value=(trade.total/100).toFixed(2);this.$('currency').value=trade.currency;
    this.mode();this.renderPairs();this.message('Карточка открыта. Можно изменить данные и создать новый вариант.');
   }
   update(trades){

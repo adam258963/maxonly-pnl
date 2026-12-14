@@ -12,6 +12,7 @@ class PoScreenshotList{
   drop.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('dragover');if(e.dataTransfer.files[0])void this.load(e.dataTransfer.files[0]);});
   drop.addEventListener('paste',e=>{const file=[...e.clipboardData.items].find(i=>i.type.startsWith('image/'))?.getAsFile();if(file){e.preventDefault();void this.load(file);}});
   this.el('cancel').onclick=()=>void this.cancel();
+  this.el('edit').addEventListener('close',()=>this.el('original').before(this.el('chart')));
   this.el('edit-close').onclick=()=>this.el('edit').close();
   this.el('edit').addEventListener('cancel',e=>{if(this.busy)e.preventDefault();});
   this.el('edit-form').onsubmit=e=>{e.preventDefault();void this.submitEdit();};
@@ -20,13 +21,13 @@ class PoScreenshotList{
  message(text,error=false){this.el('status').textContent=text;this.el('status').classList.toggle('error',error);}
  setBusy(value){
   this.busy=value;
-  for(const id of ['upload','file','account','edit-save','edit-close'])this.el(id).disabled=!!value;
+  for(const id of ['upload','file','edit-save','edit-close'])this.el(id).disabled=!!value;
   this.el('cancel').hidden=value!=='reading';this.el('progress').hidden=value!=='reading';
   this.el('rows').querySelectorAll('button').forEach(b=>b.disabled=!!value);
  }
  async restore(){
   const generation=this.generation;
-  try{const result=await this.request('/api/po-screenshots');if(generation!==this.generation)return;this.batch=result.batch;if(this.batch)this.el('account').value=this.batch.account;this.render();if(result.error)this.message(result.error,true);}catch(e){this.message(e.message,true);}
+  try{const result=await this.request('/api/po-screenshots');if(generation!==this.generation)return;this.batch=result.batch;this.render();if(result.error)this.message(result.error,true);}catch(e){this.message(e.message,true);}
  }
  render(){
   const body=this.el('rows');body.replaceChildren();this.el('empty').hidden=!!this.batch;this.el('list').hidden=!this.batch;
@@ -60,8 +61,8 @@ class PoScreenshotList{
    if(generation!==this.generation)return;if(job.state!=='done')throw Error(job.error||'Распознавание отменено.');
    // Keep the parsed list on disk; creating a card later does not depend on the OCR job's lifetime.
    this.setBusy('saving');
-   const result=await this.request('/po-screenshots',{method:'POST',data:{jobId:job.id,filename:file.name.slice(0,160),account:this.el('account').value}});
-   this.batch=result.batch;this.el('account').value=this.batch.account;
+   const result=await this.request('/po-screenshots',{method:'POST',data:{jobId:job.id,filename:file.name.slice(0,160),account:'real'}});
+   this.batch=result.batch;
    if(this.imageURL)URL.revokeObjectURL(this.imageURL);this.imageURL=URL.createObjectURL(file);this.el('image').src=this.imageURL;this.el('original').hidden=false;
    this.render();this.message('Сделок в списке: '+this.batch.rows.length+'. Нажми + у нужной сделки. Пару и суммы можно исправить нажатием на название.');
   }catch(e){if(generation===this.generation)this.message(e.message,true);}
@@ -76,6 +77,7 @@ class PoScreenshotList{
   if(this.busy)return;const row=this.batch?.rows.find(r=>r.id===id);if(!row)return;this.editing=id;
   const expiry=/^([SMHD])(\d+)$/.exec(row.expiration||'');
   for(const [key,value]of Object.entries({pair:row.pair,currency:row.currency||'',stake:row.stake===null?'':(row.stake/100).toFixed(2),total:row.total===null?'':(row.total/100).toFixed(2),expiration:expiry?.[2]||'',unit:expiry?.[1]||'S'}))this.el('edit-'+key).value=value;
+  this.el('edit-message').before(this.el('chart'));
   this.el('edit-message').textContent=row.warnings.join(' ');this.el('edit').showModal();
  }
  complete(row){return row.pair.trim()&&row.currency&&Number.isSafeInteger(row.stake)&&row.stake>0&&Number.isSafeInteger(row.total)&&row.total>=0;}
@@ -91,7 +93,7 @@ class PoScreenshotList{
   if(!fields&&!this.complete(row)){this.openRow(id);return;}
   this.setBusy('creating');this.message('Создаю карточку…');
   try{
-   const result=await this.request('/po-screenshots/card',{method:'POST',data:{batchId:this.batch.id,rowId:id,account:this.el('account').value,...(fields?{fields}:{})}});
+   const result=await this.request('/po-screenshots/card',{method:'POST',data:{batchId:this.batch.id,rowId:id,account:'real',...(fields?{fields}:{})}});
    this.batch=result.batch;this.render();if(this.el('edit').open)this.el('edit').close();
    await this.onCreated(result.trade);this.el('rows').querySelectorAll('tr').forEach(tr=>tr.classList.toggle('selected',tr.dataset.id===id));
    this.message('Карточка готова. Можно скачать PNG или видео.');

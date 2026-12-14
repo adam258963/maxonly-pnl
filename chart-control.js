@@ -11,83 +11,64 @@
    return ChartTrace.trace(ctx.getImageData(0,0,c.width,c.height));
   }finally{bitmap.close();}
  }
+ // Each form owns its own draft. Only a successful creation consumes it.
  class ChartControl{
-  constructor({getId,onFrame,save}){
-   this.getId=getId;this.save=save;this.charts={};this.pending=null;this.busy=false;this.creating=false;
-   this.motion=new ChartArt.Motion(()=>{if(this.target())onFrame();else this.drawDraft();});
-   this.el=document.getElementById('chart-controls');
-   this.el.innerHTML='<div class="chart-row">'+
-    '<button id="chart-add" type="button"><svg aria-hidden="true" width="21" height="17" viewBox="0 0 21 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 14 7 8 11 11 19 3M14 3H19V8"/></svg><span>Добавить график</span></button>'+
-    '<input type="file" id="chart-file" hidden accept="image/png,image/jpeg,image/webp,image/bmp">'+
-    '<select id="chart-target" aria-label="К какой карточке прикрепить график"><option value="current">Эта карточка</option><option value="next">Следующая карточка</option></select>'+
-    '<span id="chart-side" hidden></span><button type="button" id="chart-replay" hidden>↻ Повторить</button><button type="button" id="chart-remove" hidden>Убрать</button></div>'+
-    '<canvas id="chart-draft" width="488" height="208" aria-label="График для следующей карточки" hidden></canvas>'+
-    '<p id="chart-help"></p><p id="chart-status" role="status"></p>';
-   this.el.tabIndex=0;this.el.setAttribute('role','group');this.el.setAttribute('aria-label','График из скриншота');
-   const el=id=>this.el.querySelector('#chart-'+id);
-   for(const name of ['add','file','side','replay','remove','help','status','draft'])this[name]=el(name);
-   this.select=el('target');this.select.hidden=!save;
+  constructor(el,onFrame=null){
+   this.el=el;this.pending=null;this.loading=null;this.creating=false;
+   this.motion=new ChartArt.Motion(onFrame||(()=>this.drawDraft()));
+   el.innerHTML='<div class="chart-row">'+
+    '<button class="chart-add" type="button"><svg aria-hidden="true" width="21" height="17" viewBox="0 0 21 17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1 14 7 8 11 11 19 3M14 3H19V8"/></svg><span>Добавить график</span></button>'+
+    '<input type="file" class="chart-file" hidden accept="image/png,image/jpeg,image/webp,image/bmp">'+
+    '<span class="chart-side"></span><button type="button" class="chart-remove" hidden>Убрать</button></div>'+
+    '<canvas class="chart-draft" width="488" height="180" aria-label="График для карточки" hidden></canvas>'+
+    '<p class="chart-help"></p><p class="chart-status" role="status"></p>';
+   el.tabIndex=0;el.setAttribute('role','group');el.setAttribute('aria-label','График из скриншота');
+   for(const name of ['add','file','side','remove','help','status','draft'])this[name]=el.querySelector('.chart-'+name);
+   this.example=!!onFrame;
    this.add.onclick=()=>this.file.click();
    this.file.onchange=()=>{const file=this.file.files[0];this.file.value='';if(file)this.change(file);};
    this.remove.onclick=()=>this.change(null);
-   this.replay.onclick=()=>this.motion.start(this.active());
-   this.select.onchange=()=>{this.status.textContent='';this.motion.stop();this.sync();onFrame();};
-   this.el.addEventListener('dragover',e=>{e.preventDefault();this.el.classList.add('over');});
-   this.el.addEventListener('dragleave',()=>this.el.classList.remove('over'));
-   this.el.addEventListener('drop',e=>{e.preventDefault();this.el.classList.remove('over');if(e.dataTransfer.files[0])this.change(e.dataTransfer.files[0]);});
-   this.el.addEventListener('paste',e=>{
+   el.addEventListener('dragover',e=>{e.preventDefault();el.classList.add('over');});
+   el.addEventListener('dragleave',()=>el.classList.remove('over'));
+   el.addEventListener('drop',e=>{e.preventDefault();el.classList.remove('over');if(e.dataTransfer.files[0])this.change(e.dataTransfer.files[0]);});
+   el.addEventListener('paste',e=>{
     const f=[...e.clipboardData.items].find(i=>i.type.startsWith('image/'))?.getAsFile();
     if(f){e.preventDefault();this.change(f);}
    });
    this.sync();
   }
-  target(){return this.select.value==='next'?null:this.getId();}
-  active(){const id=this.target();return id?this.charts[id]:this.pending;}
-  options(id){return {chart:this.charts[id]||null,chartProgress:this.target()===id?this.motion.progress:1};}
   drawDraft(){
-   const ctx=this.draft.getContext('2d');ctx.clearRect(0,0,488,208);
-   if(this.pending)ChartArt.draw(ctx,this.pending,{x:0,y:0,width:488,height:208},this.motion.progress);
+   const ctx=this.draft.getContext('2d'),{width,height}=this.draft;ctx.clearRect(0,0,width,height);
+   if(this.pending)ChartArt.draw(ctx,this.pending,{x:0,y:0,width,height},this.motion.progress);
   }
   sync(){
-   const id=this.getId();
-   if(!id)this.select.value='next';
-   this.select.disabled=!id||this.busy||this.creating;
-   const chart=this.active(),next=!this.target();
+   const chart=this.pending;
    this.add.querySelector('span').textContent=chart?'Заменить график':'Добавить график';
-   this.side.hidden=this.replay.hidden=this.remove.hidden=!chart;
-   this.side.textContent=chart?.direction==='long'?'● Long':'● Short';
-   this.side.className=chart?.direction||'';
-   this.draft.hidden=!next||!chart;
-   if(!this.draft.hidden)this.drawDraft();
-   for(const b of [this.add,this.file,this.replay,this.remove])b.disabled=this.busy||this.creating;
-   this.help.textContent=chart?(next?'График добавится один раз при создании следующей карточки.':'В видео и OBS линия рисуется плавно. В PNG видна целиком.'):'Перетащи скрин графика сюда или нажми здесь и вставь через Ctrl + V.';
-   if(!next&&this.pending)this.help.textContent+=' Для следующей карточки уже выбран график.';
-  }
-  open(){
-   this.select.value=this.getId()?'current':'next';this.status.textContent='';
-   this.sync();this.motion.start(this.active());
+   this.remove.hidden=!chart;
+   this.side.textContent=chart?(chart.direction==='long'?'● Long':'● Short'):'Необязательно';
+   this.side.className='chart-side '+(chart?.direction||'');
+   this.draft.hidden=this.example||!chart;
+   for(const b of [this.add,this.file,this.remove])b.disabled=!!this.loading||this.creating;
+   this.help.textContent=chart?(this.example?'График добавлен.':this.el.id==='po-chart'?'График добавится к выбранной сделке.':'График появится при создании этой карточки.'):'Перетащи скрин графика сюда или вставь через Ctrl + V.';
   }
   async change(file){
-   if(this.busy||this.creating)return;
-   const id=this.target();this.busy=true;this.sync();this.status.textContent=file?'Читаю график…':'';
+   if(this.loading||this.creating)return;
+   this.status.textContent=file?'Читаю график…':'';
+   this.loading=file?read(file):Promise.resolve(null);this.sync();
    try{
-    const chart=file?await read(file):null;
-    if(id!==this.target())return;
-    if(id){
-     if(this.save)await this.save(id,chart);
-     if(chart)this.charts[id]=chart;else delete this.charts[id];
-    }else this.pending=chart;
-    this.status.textContent='';
-    if(this.target()===id)this.motion.start(chart);
+    this.pending=await this.loading;
+    this.status.textContent='';this.motion.start(this.pending);
    }catch(e){this.status.textContent=e.message;}
-   finally{this.busy=false;this.sync();}
+   finally{this.loading=null;this.sync();}
   }
   async create(send){
-   if(this.busy||this.creating)throw Error('Дождись сохранения графика или карточки.');
+   if(this.creating)throw Error('Карточка уже создаётся.');
    this.creating=true;this.sync();
    try{
+    // A quick click on Create while the bitmap decodes must still include it.
+    if(this.loading)await this.loading;
     const result=await send(this.pending);
-    if(!result.duplicate)this.pending=null;
+    if(!result.duplicate){this.motion.stop();this.pending=null;this.status.textContent='';}
     return result;
    }finally{this.creating=false;this.sync();}
   }

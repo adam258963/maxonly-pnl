@@ -14,10 +14,10 @@ async function studioSmoke(){
  check(!visible('app-menu')&&document.activeElement===$('menu-toggle'),'Escape did not close the menu and restore focus');
  $('menu-toggle').click();document.querySelector('#app-menu [data-view="history"]').click();
  check(visible('history-screen')&&!visible('editor-screen')&&!visible('app-menu'),'History navigation failed');
- const account=$('report-account').value;
- $('report-account').value=account==='real'?'demo':'real';$('report-account').dispatchEvent(new Event('change'));
+ const currency=$('report-currency').value;
+ $('report-currency').value=currency==='USD'?'RUB':'USD';$('report-currency').dispatchEvent(new Event('change'));
  check($('selected-label').textContent===label&&!$('card').hidden,'History filter erased the selected card');
- $('report-account').value=account;$('report-account').dispatchEvent(new Event('change'));
+ $('report-currency').value=currency;$('report-currency').dispatchEvent(new Event('change'));
  check(document.querySelector('#trades .row-select'),'History card missing');
  document.querySelector('#trades .row-select').click();
  check(visible('editor-screen')&&$('selected-label').textContent===label,'History row did not reopen its card');
