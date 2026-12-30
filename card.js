@@ -1,11 +1,41 @@
 'use strict';
 (function(){
-const money=(n,currency='USD')=>(n<0?'−':'')+(currency==='RUB'?'':'$')+(Math.abs(n)/100).toLocaleString(currency==='RUB'?'ru-RU':'en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+(currency==='RUB'?' ₽':'');
+const decimals={minimumFractionDigits:2,maximumFractionDigits:2};
+const dollars=new Intl.NumberFormat('en-US',decimals),rubles=new Intl.NumberFormat('ru-RU',decimals);
+const money=(n,currency='USD')=>(n<0?'−':'')+(currency==='RUB'?'':'$')+(currency==='RUB'?rubles:dollars).format(Math.abs(n)/100)+(currency==='RUB'?' ₽':'');
 const signed=(n,currency='USD')=>(n>0?'+':'')+money(n,currency);
 const percent=t=>(t.profit>0?'+':t.profit<0?'−':'')+(Math.abs(t.profit/t.stake)*100).toFixed(2)+'%';
+// Keep just the latest title and caption per canvas. Animation, video frames
+// and dragging change the paint position, but not the measured line breaks.
+const layouts=new WeakMap();
+const segmenter=typeof Intl.Segmenter==='function'?new Intl.Segmenter(undefined,{granularity:'grapheme'}):null;
+function fitLines(ctx,kind,value,maxWidth,initialSize,maxHeight=Infinity){
+ let cache=layouts.get(ctx);
+ if(!cache){cache={};layouts.set(ctx,cache);}
+ const last=cache[kind];
+ if(last&&last.value===value&&last.maxWidth===maxWidth&&last.initialSize===initialSize&&last.maxHeight===maxHeight)return last;
+ const title=kind==='title',minSize=title?16:12,maxLines=title?3:2;
+ const chars=segmenter?Array.from(segmenter.segment(value),part=>part.segment):Array.from(value);
+ for(let size=initialSize;size>=minSize;size--){
+  ctx.font=(title?'700 ':'600 ')+size+'px Arial, sans-serif';
+  const lines=[];
+  let row='';
+  for(const char of chars){
+   if(row&&ctx.measureText(row+char).width>maxWidth){
+    const space=row.lastIndexOf(' ');
+    if(space>0){lines.push(row.slice(0,space));row=row.slice(space+1)+char;}
+    else{lines.push(row);row=char;}
+   }else row+=char;
+  }
+  if(row)lines.push(row.trim());
+  if(size>minSize&&(lines.length>maxLines||lines.length*Math.ceil(size*1.2)>maxHeight))continue;
+  const width=title?null:Math.max(...lines.map(line=>ctx.measureText(line).width));
+  return cache[kind]={value,maxWidth,initialSize,maxHeight,size,lines,width};
+ }
+}
 function renderCard(canvas,trade,options={}){const t=TradeData.validateTrade(trade),ctx=canvas.getContext('2d'),theme=options.theme||'orbit',avatar=options.avatar||null;
 function box(x,y,w,h,r,fill){ctx.fillStyle=fill;ctx.beginPath();if(typeof ctx.roundRect==='function')ctx.roundRect(x,y,w,h,r);else{r=Math.min(r,w/2,h/2);ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}ctx.fill();}
-function text(s,x,y,size,color='#eef6ef',weight=400,max=Infinity){ctx.font=`${weight} ${size}px Arial, sans-serif`;while(ctx.measureText(s).width>max&&size>10){size--;ctx.font=`${weight} ${size}px Arial, sans-serif`;}ctx.fillStyle=color;ctx.fillText(s,x,y);}
+function text(s,x,y,size,color='#eef6ef',weight=400,max=Infinity){ctx.font=`${weight} ${size}px Arial, sans-serif`;while(size>10&&max!==Infinity&&ctx.measureText(s).width>max){size--;ctx.font=`${weight} ${size}px Arial, sans-serif`;}ctx.fillStyle=color;ctx.fillText(s,x,y);}
 function line(points,color,width=1){ctx.beginPath();points.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();}
 function background(w,h,v){
  const media=options.backgroundMedia,iw=media?.videoWidth||media?.naturalWidth||media?.width,ih=media?.videoHeight||media?.naturalHeight||media?.height;
@@ -37,9 +67,7 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)
     contentBottom=Math.max(contentBottom,y+chipHeight);
    });
   }else{
-   const graphemes=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(t.headline)].map(x=>x.segment):Array.from(t.headline);
-   function wrapTitle(size){ctx.font=`700 ${size}px Arial, sans-serif`;const lines=[];let row='';for(const char of graphemes){if(row&&ctx.measureText(row+char).width>available){const space=row.lastIndexOf(' ');if(space>0){lines.push(row.slice(0,space));row=row.slice(space+1)+char;}else{lines.push(row);row=char;}}else row+=char;}if(row)lines.push(row.trim());return lines;}
-   let size=v?64:44,lines=wrapTitle(size);while((lines.length>3||lines.length*Math.ceil(size*1.2)>(v?340:134))&&size>16)lines=wrapTitle(--size);
+   const {size,lines}=fitLines(ctx,'title',t.headline,available,v?64:44,v?340:134);
    const height=Math.ceil(size*1.2);lines.forEach((value,i)=>text(value,p,top+size+i*height,size,'#f0f8f1',700,available));
    contentBottom=top+lines.length*height;
   }
@@ -74,11 +102,9 @@ const v=options.format==='story',w=v?1080:1200,h=v?1920:630;if(canvas.width!==w)
  if(caption&&layer!=='foreground'){
   const progress=options.captionAnimation==='none'||!Number.isFinite(options.captionProgress)?1:Math.max(0,Math.min(1,options.captionProgress));
    const max=w-2*p,size=v?38:['MANUAL','SCREENSHOT','SUMMARY'].includes(t.source)?27:20,height=Math.round(size*1.25);
-   const chars=typeof Intl.Segmenter==='function'?[...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(caption)].map(x=>x.segment):Array.from(caption);
-   function wrap(fontSize){ctx.font=`600 ${fontSize}px Arial, sans-serif`;const lines=[];let row='';for(const char of chars){if(row&&ctx.measureText(row+char).width>max){const space=row.lastIndexOf(' ');if(space>0){lines.push(row.slice(0,space));row=row.slice(space+1)+char;}else{lines.push(row);row=char;}}else row+=char;}if(row)lines.push(row.trim());return lines;}
-   let fontSize=size,lines=wrap(fontSize);while(lines.length>2&&fontSize>12)lines=wrap(--fontSize);
+   const {size:fontSize,lines,width}=fitLines(ctx,'caption',caption,max,size);
    const bottom=v?h-180:['MANUAL','SCREENSHOT','SUMMARY'].includes(t.source)?h-65:h-14,top=bottom-(lines.length-1)*height;
-   const width=Math.max(...lines.map(value=>ctx.measureText(value).width)),blockHeight=(lines.length-1)*height+fontSize*1.3,margin=16;
+   const blockHeight=(lines.length-1)*height+fontSize*1.3,margin=16;
    const position=options.captionPositions?.[v?'story':'wide'];
    const x=Math.max(margin,Math.min(w-margin-width,Number.isFinite(position?.x)?position.x*w:p));
    const y=Math.max(margin,Math.min(h-margin-blockHeight,Number.isFinite(position?.y)?position.y*h:top-fontSize));

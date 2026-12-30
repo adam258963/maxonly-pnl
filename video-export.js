@@ -36,7 +36,7 @@
   if(options.theme==='custom'&&!media)throw Error('Дождись загрузки своего фона.');
   const seconds=secondsFor(duration,isVideo?media:null,speed),canvas=document.createElement('canvas');
   const render=exportLayer=>{const {caption:box,chartBox}=root.PnlCard.render(canvas,trade,{...options,captionProgress:1,exportLayer});return {png:canvas.toDataURL('image/png'),box,chartBox};};
-  const {png:foreground,chartBox}=render('foreground'),caption=render('caption');
+  const {png:foreground,chartBox}=render('foreground'),caption=options.caption?.trim()?render('caption'):{png:null,box:null};
   let backgroundId=null,background=null;
   if(isVideo){const url=new URL(media.currentSrc||media.src,location.href),m=/^\/background\/([a-f0-9]{64})$/.exec(url.pathname);if(url.origin!==location.origin||!m)throw Error('Сначала загрузи видеофон в приложение.');backgroundId=m[1];}
   else background=render('background').png;
@@ -52,9 +52,9 @@
    while(true){
     if(signal?.aborted)throw aborted();
     onProgress({percent:job.percent,seconds,elapsed:job.percent/100*seconds});
-    if(job.status==='done'){completed=true;return {url:job.url,extension:'mp4',mimeType:'video/mp4',width,height,seconds,keepAudio:isVideo&&keepAudio};}
+    if(job.status==='done'){completed=true;return {url:job.url,filename:job.filename,extension:'mp4',mimeType:'video/mp4',width,height,seconds,keepAudio:isVideo&&keepAudio};}
     if(job.status==='cancelled')throw aborted();if(job.status==='failed')throw Error(job.error);
-    await pause(300,signal);job=await request('/video-export/'+id,{signal});
+    await pause(120,signal);job=await request('/video-export/'+id,{signal});
    }
   }finally{if(id&&!completed)await request('/video-export/'+id+'/cancel',{method:'POST',token,data:{}}).catch(()=>{});}
  }
@@ -71,7 +71,7 @@
    this.busy=true;this.controller=new AbortController();this.progress.hidden=false;this.progress.value=0;this.status.textContent='Подготавливаю MP4…';this.update();
    try{
     const output=await exportCard({...this.getInput(),duration:this.duration.value,speed:Number(this.speed.value),keepAudio:this.audio.checked,signal:this.controller.signal,onProgress:p=>{this.progress.value=p.percent;this.status.textContent=`Собираю MP4: ${Math.floor(p.percent)}% · длина ролика ${p.seconds.toFixed(1)} сек.`;}});
-    const a=document.createElement('a');a.href=output.url;a.download=`MaxOnly-${output.width}x${output.height}-${Date.now()}.mp4`;a.click();
+    const a=document.createElement('a');a.href=output.url;a.download=output.filename;a.click();
     this.preview.src=output.url;this.preview.hidden=false;this.preview.load();
     this.status.textContent=`MP4 готов · ${output.width} × ${output.height} · ${output.seconds.toFixed(1)} сек. ${output.keepAudio?'Звук добавлен, если он есть в исходнике.':'Без звука.'} Ниже можно посмотреть и перемотать.`;
    }catch(e){this.status.textContent=e.name==='AbortError'?'Экспорт отменён.':e.message;}
@@ -90,9 +90,16 @@
   update(){
    const next=this.background.element?.tagName==='VIDEO'?this.background.element:null;
    if(next!==this.media){if(this.media)for(const e of ['timeupdate','seeked','play','pause'])this.media.removeEventListener(e,this.sync);this.media=next;if(next){next.playbackRate=Number(this.speed.value);for(const e of ['timeupdate','seeked','play','pause'])next.addEventListener(e,this.sync);}}
-   this.container.hidden=!next;if(!next)return;
-   this.toggle.textContent=next.paused?'Воспроизвести':'Пауза';this.seek.disabled=!Number.isFinite(next.duration)||next.duration<=0;
-   this.seek.value=this.seek.disabled?0:Math.round(next.currentTime/next.duration*1000);this.time.textContent=`${next.currentTime.toFixed(1)} / ${Number.isFinite(next.duration)?next.duration.toFixed(1):'—'} сек.`;
+   if(this.container.hidden!==!next)this.container.hidden=!next;
+   if(!next)return;
+   const label=next.paused?'Воспроизвести':'Пауза';
+   if(this.toggle.textContent!==label)this.toggle.textContent=label;
+   const disabled=!Number.isFinite(next.duration)||next.duration<=0;
+   if(this.seek.disabled!==disabled)this.seek.disabled=disabled;
+   const position=disabled?0:Math.round(next.currentTime/next.duration*1000);
+   if(this.seek.valueAsNumber!==position)this.seek.value=position;
+   const time=`${next.currentTime.toFixed(1)} / ${Number.isFinite(next.duration)?next.duration.toFixed(1):'—'} сек.`;
+   if(this.time.textContent!==time)this.time.textContent=time;
   }
  }
  const api={exportCard,secondsFor};

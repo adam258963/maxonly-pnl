@@ -20,7 +20,10 @@ async function videoSmoke(){
    const snapshot={...settings,...captionOptions(),avatar,backgroundMedia:background.element};
    $('video-duration').value='source';const started=performance.now();$('download-video').click();await until(()=>!videoExport.busy);
    const saved=downloads.at(-1);if(downloads.length!==results.length+1||!saved)throw Error('No MP4 download: '+$('video-status').textContent);
-   const bytes=new Uint8Array(await(await fetch(saved.url)).arrayBuffer());
+   const response=await fetch(saved.url);
+   if(response.headers.get('content-disposition')!=='inline; filename="'+saved.name+'"')throw Error('Server overrode the MP4 download name');
+   if(downloads.slice(0,-1).some(d=>d.name===saved.name))throw Error('Duplicate MP4 export name');
+   const bytes=new Uint8Array(await response.arrayBuffer());
    if(String.fromCharCode(...bytes.slice(4,8))!=='ftyp'||bytes.length<10000||!saved.name.endsWith('.mp4'))throw Error('Not an MP4 file');
    const boxes=[];for(let at=0;at+8<=bytes.length;){const size=new DataView(bytes.buffer).getUint32(at);if(size<8)throw Error('Invalid MP4 box');boxes.push(String.fromCharCode(...bytes.slice(at+4,at+8)));at+=size;}
    if(boxes.includes('moof')||boxes.indexOf('moov')>boxes.indexOf('mdat'))throw Error('MP4 is fragmented or lacks fast-start index');
@@ -45,6 +48,13 @@ async function videoSmoke(){
     results.push({format,speed,duration:decoded.duration,bytes:bytes.length,seekForward:true,seekBack:true,movingPixels:change,elapsedMs:Math.round(performance.now()-started)});
    }finally{decoded.pause();decoded.removeAttribute('src');decoded.load();}
   }
+  const names=[];
+  for(let i=0;i<2;i++){
+   const before=downloads.length;
+   $('download').click();await until(()=>downloads.length===before+1);
+   names.push(downloads.at(-1).name);
+  }
+  if(names[0]===names[1]||names.some(n=>!n.endsWith('.png')))throw Error('Expected two distinct PNG filenames');
   return results;
  }finally{HTMLAnchorElement.prototype.click=originalClick;}
 }

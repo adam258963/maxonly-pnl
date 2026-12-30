@@ -30,12 +30,16 @@ test('native video is a finite H.264 MP4 with front-loaded index, correct accele
   const response=await post('/video-export',input);assert.equal(response.status,202);const job=await response.json();
   let done;for(let n=0;n<400;n++){done=await(await fetch(app.origin+'/video-export/'+job.id)).json();if(done.status!=='rendering')break;await new Promise(r=>setTimeout(r,50));}
   assert.equal(done.status,'done',done.error);const download=await fetch(app.origin+done.url);assert.equal(download.headers.get('content-type'),'video/mp4');const bytes=Buffer.from(await download.arrayBuffer());
+  assert.match(done.filename,/^MaxOnly-\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d_[0-9a-f]{8}\.mp4$/);
+  const disposition='inline; filename="'+done.filename+'"';
+  assert.equal(download.headers.get('content-disposition'),disposition);
+  assert.equal((await fetch(app.origin+done.url,{method:'HEAD'})).headers.get('content-disposition'),disposition);
   const top=boxes(bytes),moov=top.find(b=>b.type==='moov'),mdat=top.find(b=>b.type==='mdat');assert(moov.start<mdat.start);assert(!top.some(b=>b.type==='moof'));assert(bytes.includes(Buffer.from('avc1')));
   const mvhd=boxes(bytes,moov.start+8,moov.start+moov.size).find(b=>b.type==='mvhd');assert.equal(bytes[mvhd.start+8],0);const duration=bytes.readUInt32BE(mvhd.start+24)/bytes.readUInt32BE(mvhd.start+20);assert(Math.abs(duration-1)<0.05,duration);
-  const range=await fetch(app.origin+done.url,{headers:{Range:'bytes=0-31'}});assert.equal(range.status,206);assert.equal((await range.arrayBuffer()).byteLength,32);
+  const range=await fetch(app.origin+done.url,{headers:{Range:'bytes=0-31'}});assert.equal(range.status,206);assert.equal(range.headers.get('content-disposition'),disposition);assert.equal((await range.arrayBuffer()).byteLength,32);
   const output=path.join(dir,'check.mp4');fs.writeFileSync(output,bytes);
   const frame=time=>execFileSync(ffmpegPath(),['-v','error','-ss',String(time),'-i',output,'-frames:v','1','-f','md5','-'],{encoding:'utf8'}).trim();assert.notEqual(frame(0.1),frame(0.8));
-  const long=await(await post('/video-export',{...input,seconds:30})).json();assert.equal((await post('/video-export',input)).status,409);await post('/video-export/'+long.id+'/cancel',{});
+  const long=await(await post('/video-export',{...input,seconds:30})).json();assert.notEqual(long.filename,done.filename);assert.equal((await post('/video-export',input)).status,409);await post('/video-export/'+long.id+'/cancel',{});
   let cancelled;for(let n=0;n<100;n++){cancelled=await(await fetch(app.origin+'/video-export/'+long.id)).json();if(cancelled.status==='cancelled')break;await new Promise(r=>setTimeout(r,50));}assert.equal(cancelled.status,'cancelled');assert.equal((await fetch(app.origin+'/video-export/'+long.id+'/video.mp4')).status,404);
  }finally{app.close();fs.rmSync(dir,{recursive:true,force:true});}
 });
@@ -51,8 +55,9 @@ test('native static background and caption fade encode, and cancellation permits
 
 test('cancellation waits for a stubborn encoder to exit before allowing a retry',async()=>{
  const vm=require('node:vm'),{EventEmitter}=require('node:events'),children=[],module={exports:{}};
+ const localRequire=require('node:module').createRequire(require.resolve('../video-renderer.cjs'));
  const fakeSpawn=()=>{const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();child.signals=[];child.kill=signal=>{child.signals.push(signal||'SIGTERM');if(signal==='SIGKILL')setImmediate(()=>child.emit('close',null,signal));return true;};children.push(child);return child;};
- vm.runInNewContext(fs.readFileSync(require.resolve('../video-renderer.cjs'),'utf8'),{module,require:name=>name==='node:child_process'?{spawn:fakeSpawn}:name==='./background-store.cjs'?backgrounds:require(name),Buffer,console,setTimeout,clearTimeout,setInterval,clearInterval});
+ vm.runInNewContext(fs.readFileSync(require.resolve('../video-renderer.cjs'),'utf8'),{module,require:name=>name==='node:child_process'?{spawn:fakeSpawn}:localRequire(name),Buffer,console,setTimeout,clearTimeout,setInterval,clearInterval});
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'pnl-video-cancel-')),renderer=module.exports.createVideoRenderer({dataDir:dir,binary:process.execPath});
  // The fake child has no OS process handle to keep Node alive like a real encoder.
  const childHandle=setInterval(()=>{},1000);

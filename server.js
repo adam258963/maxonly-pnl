@@ -40,7 +40,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data'),videoBinary}={
   for(const [id,chart] of Object.entries(disk.charts||{}))if(ids.has(id))charts[id]=readChart(chart);
   state={version:1,settings:settingsFor(disk.settings,disk.settings),trades,charts};
  }
- function commit(next){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(next,null,2),{mode:0o600});fs.renameSync(tmp,file);state=next;}
+ function commit(next){const tmp=file+'.tmp';fs.writeFileSync(tmp,JSON.stringify(next),{mode:0o600});fs.renameSync(tmp,file);state=next;}
  const videos=createVideoRenderer({dataDir,...(videoBinary?{binary:videoBinary}:{})});
  const screenshots=createScreenshotOcr(),poScreenshots=createPoScreenshotStore(dataDir);
  let pocket=null,updates=null;
@@ -50,7 +50,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data'),videoBinary}={
  function json(res,status,body){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});res.end(JSON.stringify(body));}
  async function body(req,limit=16384){const chunks=[];let size=0;for await(const b of req){size+=b.length;if(size>limit)throw new ApiError(413,'Слишком большой запрос.');chunks.push(b);}return Buffer.concat(chunks);}
  async function jsonBody(req,limit){if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))throw new ApiError(415,'Нужен Content-Type: application/json');try{return JSON.parse((await body(req,limit)).toString('utf8'));}catch(e){if(e instanceof ApiError)throw e;throw new ApiError(400,'Некорректный JSON.');}}
- const assets={'/chart-art.js':'chart-art.js','/chart-trace.js':'chart-trace.js','/chart-control.js':'chart-control.js','/chart.css':'chart.css','/summary-cards.js':'summary-cards.js','/po-screenshots.js':'po-screenshots.js','/studio-ui.js':'studio-ui.js','/screenshot-import.js':'screenshot-import.js','/video-export.js':'video-export.js','/caption-drag.js':'caption-drag.js','/caption-motion.js':'caption-motion.js','/background-media.js':'background-media.js','/updates-ui.js':'updates-ui.js','/stats.js':'stats.js','/overlay-diagnostic.js':'overlay-diagnostic.js','/':'panel.html','/panel.html':'panel.html','/panel.js':'panel.js','/panel.css':'panel.css','/overlay.html':'overlay.html','/overlay.js':'overlay.js','/overlay.css':'overlay.css','/overlay-queue.js':'overlay-queue.js','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/card.js':'card.js','/trade.js':'trade.js'};
+ const assets={'/export-name.js':'export-name.js','/chart-art.js':'chart-art.js','/chart-trace.js':'chart-trace.js','/chart-control.js':'chart-control.js','/chart.css':'chart.css','/summary-cards.js':'summary-cards.js','/po-screenshots.js':'po-screenshots.js','/studio-ui.js':'studio-ui.js','/screenshot-import.js':'screenshot-import.js','/video-export.js':'video-export.js','/caption-drag.js':'caption-drag.js','/caption-motion.js':'caption-motion.js','/background-media.js':'background-media.js','/updates-ui.js':'updates-ui.js','/stats.js':'stats.js','/overlay-diagnostic.js':'overlay-diagnostic.js','/':'panel.html','/panel.html':'panel.html','/panel.js':'panel.js','/panel.css':'panel.css','/overlay.html':'overlay.html','/overlay.js':'overlay.js','/overlay.css':'overlay.css','/overlay-queue.js':'overlay-queue.js','/index.html':'index.html','/app.js':'app.js','/style.css':'style.css','/card.js':'card.js','/trade.js':'trade.js'};
  async function handler(req,res){try{
   res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
   if(req.headers.host!==`127.0.0.1:${port}`)throw new ApiError(403,'Открывайте сервер через '+origin);
@@ -63,7 +63,7 @@ function createApp({port=3210,dataDir=path.join(__dirname,'data'),videoBinary}={
   const videoRoute=/^\/video-export\/([a-f0-9-]{36})(?:\/(video\.mp4|cancel))?$/.exec(route);
   if(videoRoute&&['GET','HEAD'].includes(req.method)){if(videoRoute[2]==='video.mp4')return videos.serve(req,res,videoRoute[1]);if(!videoRoute[2]&&req.method==='GET')return json(res,200,videos.get(videoRoute[1]));}
   if(req.method==='GET'&&route==='/api/session')return json(res,200,{token,origin,stage:2});
-  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.14.1',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
+  if(req.method==='GET'&&route==='/api/health')return json(res,200,{version:'0.14.2',overlays:[...clients].filter(r=>r.isOverlay).length,pocketConnected:!!pocket?.status().opened,pocket:pocket?.status()||{available:false,message:'Подключение доступно в Windows-приложении.'}});
   if(req.method==='GET'&&route==='/api/updates')return json(res,200,updates?.status()||{enabled:false,version:require('./package.json').version,busy:false,phase:'disabled',message:'Обновления доступны в установленном Windows-приложении. Открой его через меню «Пуск».'});
   if(req.method==='GET'&&route==='/api/po-screenshots')return json(res,200,poScreenshots.get());
   if(req.method==='GET'&&route==='/api/state')return json(res,200,{settings:state.settings,trades:state.trades,charts:state.charts});

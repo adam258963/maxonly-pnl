@@ -1,6 +1,7 @@
 'use strict';
 const {app,BrowserWindow,Menu,Tray,nativeImage,dialog,shell}=require('electron');
-const path=require('node:path');
+const path=require('node:path'),fs=require('node:fs');
+const ExportName=require('../export-name.js');
 const {createApp}=require('../server.js');
 app.setName('MaxOnly PnL Studio');
 const PORT=3210,origin=`http://127.0.0.1:${PORT}`;
@@ -26,7 +27,11 @@ async function start(){
  mainWindow=windowFor(origin,'МаксOnly · PnL Studio');
  updates=require('./updates.cjs').createUpdates({app,dialog,getWindow:()=>mainWindow});
  service.setUpdateController({status:()=>updates.status(),check:()=>{showWindow();return updates.check();}});
- mainWindow.webContents.session.on('will-download',(_event,item)=>{item.setSaveDialogOptions({title:/\.(mp4|webm)$/i.test(item.getFilename())?'Сохранить видео карточки':'Сохранить карточку PNG',defaultPath:path.join(app.getPath('downloads'),path.basename(item.getFilename()))});});
+ mainWindow.webContents.session.on('will-download',(_event,item)=>{
+  const dir=app.getPath('downloads');
+  const name=ExportName.available(path.basename(item.getFilename()),file=>fs.existsSync(path.join(dir,file)));
+  item.setSaveDialogOptions({title:/\.(mp4|webm)$/i.test(name)?'Сохранить видео карточки':'Сохранить карточку PNG',defaultPath:path.join(dir,name)});
+ });
  mainWindow.on('close',event=>{if(!quitting){event.preventDefault();mainWindow.hide();}});
  const menu=[{label:'Студия',submenu:[{label:'Проверить обновления',click:()=>updates.check()},{type:'separator'},{label:'Подключить Pocket',click:()=>pocket.open()},{label:'Отключить Pocket',click:()=>pocket.disconnect()},{label:'Открыть панель',click:()=>{mainWindow.loadURL(origin);showWindow();}},{label:'Проверить графику OBS',click:()=>windowFor(origin+'/overlay.html?test=1','TEST · Проверка графики')},{label:'Диагностика оверлея',click:()=>windowFor(origin+'/overlay.html?debug=1','OBS · Диагностика')},{label:'Открыть папку истории',click:()=>shell.openPath(dataDir)},{type:'separator'},{label:'Выйти и остановить оверлей',click:()=>app.quit()}]},{label:'Вид',submenu:[{role:'reload',label:'Обновить панель'},{role:'resetZoom',label:'Масштаб 100%'},{role:'zoomIn',label:'Увеличить'},{role:'zoomOut',label:'Уменьшить'},{role:'toggleDevTools',label:'Диагностика приложения'}]}];
  Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
